@@ -123,6 +123,7 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
     }
 
     fun setColors(c: KeyboardColors) {
+        if (colors == c) return
         colors = c
         setBackgroundColor(c.background)
         back.colors = c; search.colors = c; delete.colors = c

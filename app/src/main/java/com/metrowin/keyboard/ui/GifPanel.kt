@@ -70,6 +70,7 @@ class GifPanel(context: Context, private val repo: GifRepository, private val im
     }
 
     fun setColors(c: KeyboardColors) {
+        if (colors == c) return
         colors = c
         setBackgroundColor(c.background)
         back.colors = c; search.colors = c; back.invalidate(); search.invalidate()
@@ -180,7 +181,7 @@ class GifPanel(context: Context, private val repo: GifRepository, private val im
             iv.setBackgroundColor(colors?.key ?: 0x33FFFFFF)
             iv.setImageBitmap(null)
             iv.tag = item.previewUrl
-            images.load(item.previewUrl, 260) { bmp -> if (iv.tag == item.previewUrl) iv.setImageBitmap(bmp) }
+            images.load(item.previewUrl, 260, { iv.tag != item.previewUrl }) { bmp -> if (iv.tag == item.previewUrl) iv.setImageBitmap(bmp) }
             cell.setOnClickListener { listener?.onGif(item) }
             cell.setOnLongClickListener {
                 val now = listener?.onToggleFavorite(item) == true

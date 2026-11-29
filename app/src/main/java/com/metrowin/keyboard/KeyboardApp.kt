@@ -15,7 +15,8 @@ class KeyboardApp : Application() {
     val profiles by lazy { Profiles(prefs, File(filesDir, "profiles.json")) }
     val stats by lazy { Stats(prefs) }
     val layouts by lazy { LayoutRegistry(this) }
-    val clipboard by lazy { ClipboardStore(File(filesDir, "clipboard"), { prefs.clipboardMax }, expireHours = { prefs.clipExpireHours }) }
+    val clipboard by lazy { ClipboardStore(File(filesDir, "clipboard"), { prefs.clipboardMax }, expireHours = { prefs.clipExpireHours }, writer = { clipWriter.execute(it) }) }
+    private val clipWriter = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "clip-writer").apply { isDaemon = true } }
     private val engines = ConcurrentHashMap<String, LanguageEngine>()
 
     override fun onCreate() {

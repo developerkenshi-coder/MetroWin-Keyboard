@@ -1,5 +1,17 @@
 # Changelog
 
+## Next
+
+- **Editing panel:** undo and redo, select all, word or line, cut, copy and paste (also as plain text), arrows, move by word or line, change case, delete a word or a line, bring back what was deleted, jump to the next spelling error, Tab, Esc, Ctrl and Alt. A thin row of the same buttons can sit above the keys (*Settings → Typing*). Slide left on backspace to delete by words, slide up to delete the line; on the space bar a second finger selects while the cursor moves, and a long slide goes on by words.
+- **Suggestions:** a button to take back the last correction, text shortcuts with `{date}`, `{time}` and `{clipboard}`, names and acronyms kept with their capitals, replacements for a word already written, today's date and the time on "date" and "time", hold a suggestion to add or forget a word, names from the contacts after an `@` (optional), and a screen with every word the keyboard learned.
+- **Clipboard:** search, tags, edit, join several items or paste them in a row, open a link or call a number, one-time codes that disappear by themselves and are offered on the bar, and a history that clears after a time you choose.
+- **Translation:** a new panel with two cards, a language grid that starts with the ones used last, a history, the languages remembered for each app, and an optional "translate as I type".
+- **Voice, GIF and emoji:** spoken punctuation ("comma", "new line") and automatic punctuation, dictation language changed with a tap, GIF favourites and recents, emoji favourites, the most used first, the skin tone you chose remembered, search in every active language, your own emoticons.
+- **Keys and layout:** email and URL keys (`@`, `/`, `.com`), double space can type a comma or a colon, QWERTZ, AZERTY, Dvorak and Colemak, one-hand mode, split keyboard, emoji and globe keys on the right, width, gap and number row of their own in landscape, a bar that folds, key height for each app.
+- **Accessibility and feedback:** TalkBack reads every key, high contrast, dark theme by the hour, size of the letters, ignore very short touches, a different vibration and sound for each kind of key.
+- **Settings:** profiles, settings for one app only, search in the settings, statistics and a typing test, automatic and partial backup, incognito typing with its own quick settings tile, and a tile to switch keyboard.
+- **Smoother typing:** the keyboard opens faster (panels are built when first used, dictionaries and emoji load in the background), pressing a key redraws only that part, the word read while you swipe shows on the bar before you lift your finger, a held backspace works out suggestions once at the end, and the correction no longer gets lost when you type very fast.
+
 ## 26.2S
 
 - **Two languages at once:** the keyboard corrects and predicts in every active language together (up to four), so Italian and English can be mixed without switching. It reads the words just written to know which language the text is in (the newest words count most, one foreign word changes little), keeps the word before and, when you type in the middle of a text, the word after; a word that any of the languages knows is never corrected; each word is learned by the language it belongs to. *Settings → Suggestions → All active languages together*.

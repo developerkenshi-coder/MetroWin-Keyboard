@@ -72,6 +72,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
     }
 
     fun setColors(c: KeyboardColors) {
+        if (colors == c) return
         colors = c
         setBackgroundColor(c.background)
         listOf(back, tabEdit, tabQuick).forEach { it.colors = c; it.invalidate() }

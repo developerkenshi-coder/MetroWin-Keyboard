@@ -107,6 +107,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
     }
 
     fun setColors(c: KeyboardColors) {
+        if (colors == c) return
         colors = c
         setBackgroundColor(c.background)
         title.setTextColor(c.text); empty.setTextColor(c.subtle)

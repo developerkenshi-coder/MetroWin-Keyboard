@@ -168,6 +168,7 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
     }
 
     fun setColors(c: KeyboardColors) {
+        if (colors == c) return
         colors = c
         setBackgroundColor(c.background)
         listOf(back, swap, historyBtn).forEach { it.colors = c; it.invalidate() }

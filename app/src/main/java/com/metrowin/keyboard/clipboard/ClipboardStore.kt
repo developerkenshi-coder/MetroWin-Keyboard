@@ -56,6 +56,8 @@ class ClipboardStore(
     private val maxItems: () -> Int,
     private val now: () -> Long = System::currentTimeMillis,
     private val expireHours: () -> Int = { 0 },
+    /** Where the file is written: the app passes a background thread so that a copy never waits for the disk; tests write at once. */
+    private val writer: (Runnable) -> Unit = { it.run() },
 ) {
     private val items = ArrayList<ClipItem>()
     private val index = File(dir, "clips.json")
@@ -68,9 +70,11 @@ class ClipboardStore(
         loadDismissed()
     }
 
+    @Volatile private var sorted: List<ClipItem>? = null
+
     @Synchronized fun all(): List<ClipItem> {
         purge()
-        return items.sortedWith(compareByDescending<ClipItem> { it.pinned }.thenByDescending { it.time })
+        return sorted ?: items.sortedWith(compareByDescending<ClipItem> { it.pinned }.thenByDescending { it.time }).also { sorted = it }
     }
 
     @Synchronized fun size() = items.size
@@ -86,7 +90,7 @@ class ClipboardStore(
 
     fun addListener(l: () -> Unit) { synchronized(listeners) { listeners += l } }
     fun removeListener(l: () -> Unit) { synchronized(listeners) { listeners -= l } }
-    private fun changed() { save(); synchronized(listeners) { listeners.toList() }.forEach { it() } }
+    private fun changed() { sorted = null; writer(Runnable { save() }); synchronized(listeners) { listeners.toList() }.forEach { it() } }
 
     fun imageFile(item: ClipItem): File? = item.file?.let { File(dir, it) }
 
@@ -198,7 +202,8 @@ class ClipboardStore(
         // Not remembered as "dismissed": a code that timed out may be copied again.
         gone.forEach { deleteFile(it) }
         items.removeAll(gone.toSet())
-        save()
+        sorted = null
+        writer(Runnable { save() })
     }
 
     private fun trim() {

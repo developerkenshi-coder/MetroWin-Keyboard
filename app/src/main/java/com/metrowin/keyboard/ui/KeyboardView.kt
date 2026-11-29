@@ -40,6 +40,9 @@ interface KeyboardListener {
     /** The finger drew a word over the letters. */
     fun onSwipe(path: List<SwipePoint>)
 
+    /** The finger is still drawing: the path so far, now and then, for a word to show before it lifts. */
+    fun onSwipePreview(path: List<SwipePoint>) {}
+
     /** The finger slid over the space bar: move the cursor by [steps] characters. */
     fun onCursorMove(steps: Int)
 
@@ -105,6 +108,8 @@ class KeyboardView(context: Context) : View(context) {
     private var minTouchMs = 0L                  // a touch shorter than this is ignored (a tremor, a brush)
     private var previewDigits = true
     private var contrast = false
+    private var lastPreview = 0L
+    private var wantTouch = true                 // the correction is on: the tap positions are worth working out
 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -127,6 +132,7 @@ class KeyboardView(context: Context) : View(context) {
         var slid = false
         var lineDone = false
         var cursorRun = 0
+        var longRun: Runnable? = null
         val downTime = SystemClock.uptimeMillis()
         var repeat: Runnable? = null
         val path = ArrayList<SwipePoint>()
@@ -173,7 +179,7 @@ class KeyboardView(context: Context) : View(context) {
     // --- configuration ----------------------------------------------------------------------------------------------
 
     fun setPage(p: KeyboardPage) { page = p; layoutKeys(); requestLayout(); invalidate(); a11y.invalidateRoot() }
-    fun setColors(c: KeyboardColors) { colors = c; invalidate() }
+    fun setColors(c: KeyboardColors) { if (colors == c) return; colors = c; invalidate() }
     fun setShift(state: Int) { if (shift != state) { shift = state; invalidate() } }
     fun setLanguageName(name: String) { languageName = name; invalidate() }
     fun setEnterAction(icon: Icon, label: String?) { enterIcon = icon; enterLabel = label; invalidate() }
@@ -184,6 +190,8 @@ class KeyboardView(context: Context) : View(context) {
         this.spaceCursorEnabled = spaceCursor; this.showHints = hints; invalidate()
     }
     fun setSpaceLanguageSwitch(on: Boolean) { spaceSwitchesLanguage = on }
+    /** Whether the keyboard should work out where each letter was tapped (only the correction uses it). */
+    fun setWantTouch(on: Boolean) { wantTouch = on }
     /** Layout and touch options that are not part of the page: [split] halves, text size in percent, shortest touch in ms, preview on digits, high contrast. */
     fun setExtras(split: Boolean, textPercent: Int, minTouchMs: Int, previewDigits: Boolean, contrast: Boolean) {
         val relayout = this.split != split
@@ -270,6 +278,7 @@ class KeyboardView(context: Context) : View(context) {
         for (k in page?.keys.orEmpty()) {
             if (k.type != KeyType.CHAR || k.label.length != 1 || !k.label[0].isLetter()) continue
             val d = hypot((x - k.centerX) / k.width, (y - k.centerY) / k.height)
+            if (d > 2.5f * touchSigma) continue          // the likelihood would be under 0.05 and is dropped anyway
             val p = kotlin.math.exp(-d * d / (2 * touchSigma * touchSigma))
             if (p > 0.05f) out[k.label[0].lowercaseChar()] = p
         }
@@ -358,7 +367,7 @@ class KeyboardView(context: Context) : View(context) {
         canvas.drawColor(ColorMath.withAlpha(if (c.dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), bgDim * 255 / 100))
     }
 
-    private fun isPressed(k: Key): Boolean = pointers.values.any { it.key === k && it.popupKey == null && !it.swiping }
+    private fun isPressed(k: Key): Boolean = pointers.isNotEmpty() && pointers.values.any { it.key === k && it.popupKey == null && !it.swiping }
 
     private fun drawKey(canvas: Canvas, k: Key, c: KeyboardColors, corner: Float) {
         val pressed = isPressed(k)
@@ -451,7 +460,7 @@ class KeyboardView(context: Context) : View(context) {
         for (p in pointers.values) {
             val k = p.popupKey ?: continue
             val g = popupGeometry(p) ?: continue
-            val (left, top, itemW, h) = listOf(g[0], g[1], g[2], g[3])
+            val left = g[0]; val top = g[1]; val itemW = g[2]; val h = g[3]
             val reversed = g[4] == 1f
             val total = itemW * k.popups.size
             rect.set(left, top, left + total, top + h)
@@ -543,10 +552,14 @@ class KeyboardView(context: Context) : View(context) {
                 listener?.onFunction(key, false)
                 scheduleRepeat(p)
             }
-            else -> if (canLongPress(key)) postDelayed(longPressRunnable(p), if (key.type == KeyType.SPACE && taskItems.isNotEmpty()) maxOf(longPressMs, 380L) else longPressMs)
+            else -> if (canLongPress(key)) { val r = longPressRunnable(p); p.longRun = r; postDelayed(r, if (key.type == KeyType.SPACE && taskItems.isNotEmpty()) maxOf(longPressMs, 380L) else longPressMs) }
         }
-        invalidate()
+        invalidateKey(key)
     }
+
+    /** Redraws only the band of the keyboard where [k] and what rises above it (the preview, the long-press bar) are; the rest did not change. */
+    private fun invalidateKey(k: Key) =
+        invalidate(0, (k.top - k.height * 1.7f).toInt().coerceAtLeast(0), width, k.bottom.toInt() + 1)
 
     private fun canLongPress(key: Key) = when (key.type) {
         KeyType.CHAR -> longPressEnabled && key.popups.isNotEmpty()
@@ -602,7 +615,11 @@ class KeyboardView(context: Context) : View(context) {
             if (clamped != p.popupIndex) { p.popupIndex = clamped; invalidate() }
             return
         }
-        if (p.swiping) { invalidate(); return }
+        if (p.swiping) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastPreview > 90) { lastPreview = now; listener?.onSwipePreview(p.path.map { pt -> corrected(pt.x, pt.y).let { SwipePoint(it.first, it.second) } }) }
+            invalidate(); return
+        }
 
         if (start.type == KeyType.SPACE && spaceCursorEnabled) {
             // A long slide in one direction goes on by words; a second finger on the keys selects while the cursor moves.
@@ -650,6 +667,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun up(id: Int, x: Float, y: Float, cancel: Boolean) {
         val p = pointers.remove(id) ?: return
         p.repeat?.let { removeCallbacks(it) }
+        p.longRun?.let { removeCallbacks(it) }
         if (taskPointer === p) {
             val chosen = taskHover
             closeTask()
@@ -680,7 +698,7 @@ class KeyboardView(context: Context) : View(context) {
                     if (k != null) {
                         page?.let { Calibrator.current?.tap(p.downX, p.downY, it.keys, width, height, k, if (k.type == KeyType.CHAR) k.label else "") }
                         if (k.type == KeyType.CHAR) {
-                            if (k.label.length == 1 && k.label[0].isLetter()) listener?.onTouch(touchLikelihood(p.downX, p.downY))
+                            if (k.label.length == 1 && k.label[0].isLetter()) if (wantTouch) listener?.onTouch(touchLikelihood(p.downX, p.downY))
                             listener?.onText(k, if (shift != 0) k.label.uppercase() else k.label)
                         }
                         else listener?.onFunction(k, false)
@@ -688,7 +706,7 @@ class KeyboardView(context: Context) : View(context) {
                 }
             }
         }
-        invalidate()
+        if (p.swiping || p.popupKey != null || p.cursorMoved || p.slid || cancel) invalidate() else { invalidateKey(p.startKey); p.key?.takeIf { it !== p.startKey }?.let { invalidateKey(it) } }
     }
 
     override fun onDetachedFromWindow() {
