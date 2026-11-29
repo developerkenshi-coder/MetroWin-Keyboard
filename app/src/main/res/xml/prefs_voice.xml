@@ -3,4 +3,6 @@
     <Preference android:key="voice_permission" android:title="@string/pref_voice_permission_title" android:summary="@string/pref_voice_permission_summary" />
     <SwitchPreferenceCompat android:key="voice_continuous" android:title="@string/pref_voice_continuous_title" android:summary="@string/pref_voice_continuous_summary" android:defaultValue="true" />
     <SwitchPreferenceCompat android:key="voice_offline" android:title="@string/pref_voice_offline_title" android:summary="@string/pref_voice_offline_summary" android:defaultValue="false" />
+    <SwitchPreferenceCompat android:key="voice_commands" android:title="@string/pref_voice_commands_title" android:summary="@string/pref_voice_commands_summary" android:defaultValue="true" />
+    <SwitchPreferenceCompat android:key="voice_punct" android:title="@string/pref_voice_punct_title" android:summary="@string/pref_voice_punct_summary" android:defaultValue="false" />
 </PreferenceScreen>

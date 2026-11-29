@@ -29,6 +29,9 @@ class UserModel(private val maxWords: Int = 20_000, private val maxPairs: Int = 
         }
     }
 
+    /** Forgets every correction of [typed] that was undone, so the word can be corrected again (or kept, once added). */
+    @Synchronized fun clearRejected(typed: String) { if (rejected.removeAll { it.startsWith(typed + "	") }) dirty = true }
+
     @Synchronized fun isRejected(typed: String, fix: String) = rejected.contains("$typed\t$fix")
 
     @Synchronized fun learn(previous: String?, word: String) = learn(null, previous, word)
@@ -61,6 +64,10 @@ class UserModel(private val maxWords: Int = 20_000, private val maxPairs: Int = 
     /** Learned words that start with [prefix], most used first. */
     @Synchronized fun complete(prefix: String, limit: Int): List<Pair<String, Int>> =
         unigrams.entries.filter { it.key.startsWith(prefix) && it.key != prefix }.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
+
+    /** The learned words that contain [filter] (all when empty), most used first, with how many times each was typed. */
+    @Synchronized fun words(filter: String, limit: Int): List<Pair<String, Int>> =
+        unigrams.entries.filter { filter.isEmpty() || it.key.contains(filter) }.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
 
     /** Forgets one word (the user rejected it). */
     @Synchronized fun forget(word: String) {

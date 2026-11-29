@@ -14,13 +14,20 @@ import com.metrowin.keyboard.theme.KeyboardColors
 /** What the toolbox offers. The same list feeds the quick button setting. */
 enum class Tool(val code: String, val icon: Icon) {
     CLIPBOARD("clipboard", Icon.CLIPBOARD), TRANSLATE("translate", Icon.TRANSLATE), GIF("gif", Icon.GIF), EMOJI("emoji", Icon.EMOJI),
-    MIC("mic", Icon.MIC), HELP("help", Icon.HELP), SETTINGS("settings", Icon.SETTINGS);
+    MIC("mic", Icon.MIC), EDIT("edit", Icon.EDIT), HELP("help", Icon.HELP), SETTINGS("settings", Icon.SETTINGS);
 
     companion object { fun from(code: String?) = entries.firstOrNull { it.code == code } ?: CLIPBOARD }
 }
 
 /** One of the three places of the bar. [best] is the word that space will insert; [literal] is exactly what was typed. */
-data class Slot(val text: String, val best: Boolean = false, val literal: Boolean = false, val phrase: Boolean = false, val emoji: Boolean = false)
+data class Slot(
+    val text: String, val best: Boolean = false, val literal: Boolean = false, val phrase: Boolean = false, val emoji: Boolean = false,
+    /** Takes back the last automatic correction. */ val undo: Boolean = false,
+    /** A code that was just copied (a one-time password), offered as a key. */ val otp: Boolean = false,
+    /** A word already in the text that [text] replaces (the suggestions for a word the cursor is on). */ val replaces: String? = null,
+    /** The live translation of the sentence being typed. */ val translated: Boolean = false,
+    /** A name from the contacts, offered after an @. */ val contact: Boolean = false,
+)
 
 /**
  * The strip above the keys, laid out like an app bar: the three dots on the left open the toolbox, the middle holds three
@@ -32,6 +39,10 @@ class SuggestionBar(context: Context) : View(context) {
     interface Listener {
         fun onSlot(slot: Slot)
         fun onTool(tool: Tool)
+        /** A suggestion was held: add the typed word to the dictionary, or forget a learned one. */
+        fun onSlotLong(slot: Slot) {}
+        /** The status text (listening...) was tapped. */
+        fun onStatusTap() {}
     }
 
     var listener: Listener? = null
@@ -46,6 +57,11 @@ class SuggestionBar(context: Context) : View(context) {
     private var pressedIndex = NONE
     private var scroll = 0f
     private var scrollAtDown = 0f
+    private var downY = 0f
+    private var heldFired = false
+    private var collapsed = false
+    private var heightDp = 46f
+    private val hold = Runnable { held() }
     private var downX = 0f
     private var dragging = false
     private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
@@ -64,11 +80,14 @@ class SuggestionBar(context: Context) : View(context) {
     fun setBadge(on: Boolean) { if (badge != on) { badge = on; invalidate() } }
     /** Whether the three dots (the toolbox) are there; without them the suggestions have the room. */
     fun setMenuButton(on: Boolean) { if (menuButton != on) { menuButton = on; if (!on) toolsOpen = false; invalidate() } }
+    fun setBarHeight(dp: Float) { if (heightDp != dp) { heightDp = dp; requestLayout() } }
+    fun isCollapsed() = collapsed
+    private fun collapse(on: Boolean) { if (collapsed != on) { collapsed = on; if (on) toolsOpen = false; requestLayout(); invalidate() } }
     fun toggleTools() { if (!menuButton) return; toolsOpen = !toolsOpen; invalidate() }
     fun closeTools() { if (toolsOpen) { toolsOpen = false; invalidate() } }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(46f).toInt())
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), dp(if (collapsed) 16f else heightDp).toInt())
 
     private fun buttonWidth() = height * 1.1f
     private fun leftWidth() = if (menuButton) buttonWidth() else 0f
@@ -77,6 +96,11 @@ class SuggestionBar(context: Context) : View(context) {
         val c = colors ?: return
         canvas.drawColor(c.bar)
         val h = height.toFloat()
+        if (collapsed) {
+            fill.color = ColorMath.withAlpha(c.text, 0x70)
+            canvas.drawRoundRect(width / 2f - dp(22f), h / 2f - dp(2f), width / 2f + dp(22f), h / 2f + dp(2f), dp(2f), dp(2f), fill)
+            return
+        }
         val bw = buttonWidth()
         if (menuButton) {
             if (pressedIndex == LEFT) highlight(canvas, c, 0f, bw)
@@ -143,7 +167,7 @@ class SuggestionBar(context: Context) : View(context) {
         canvas.restore()
     }
 
-    private fun shown(s: Slot) = when { s.literal -> "“${s.text}”"; s.phrase -> s.text + " …"; else -> s.text }
+    private fun shown(s: Slot) = when { s.undo -> "↶ ${s.text}"; s.otp -> "🔑 ${s.text}"; s.translated -> "→ ${s.text}"; s.literal -> "“${s.text}”"; s.phrase -> s.text + " …"; else -> s.text }
 
     private fun style(bold: Boolean, italic: Boolean) {
         paint.textSize = height * 0.38f
@@ -196,33 +220,54 @@ class SuggestionBar(context: Context) : View(context) {
         return (0..2).firstOrNull { x - lw < e[it + 1] } ?: 2
     }
 
+    private fun held() {
+        if (pressedIndex < 0 || dragging || toolsOpen || status != null) return
+        val s = slots.getOrNull(pressedIndex) ?: return
+        heldFired = true
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        listener?.onSlotLong(s)
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { pressedIndex = indexAt(e.x); downX = e.x; scrollAtDown = scroll; dragging = false; invalidate() }
+            MotionEvent.ACTION_DOWN -> {
+                pressedIndex = if (collapsed) NONE else indexAt(e.x); downX = e.x; downY = e.y; scrollAtDown = scroll; dragging = false; heldFired = false
+                removeCallbacks(hold); if (pressedIndex >= 0) postDelayed(hold, 450)
+                invalidate()
+            }
             MotionEvent.ACTION_MOVE -> {
+                val dy = e.y - downY
+                // A slide down folds the bar to a thin handle, a slide up brings it back.
+                if (!dragging && kotlin.math.abs(dy) > slop * 3 && kotlin.math.abs(dy) > kotlin.math.abs(e.x - downX)) {
+                    removeCallbacks(hold); pressedIndex = NONE; dragging = true
+                    collapse(dy > 0); return true
+                }
+                if (collapsed) return true
                 if (scrolling() && (dragging || (pressedIndex >= 0 && kotlin.math.abs(e.x - downX) > slop))) {
+                    removeCallbacks(hold)
                     dragging = true; pressedIndex = NONE
                     scroll = (scrollAtDown - (e.x - downX)).coerceIn(0f, maxScroll(width - leftWidth() - buttonWidth()))
                     invalidate()
-                } else if (indexAt(e.x) != pressedIndex) { pressedIndex = NONE; invalidate() }
+                } else if (indexAt(e.x) != pressedIndex) { removeCallbacks(hold); pressedIndex = NONE; invalidate() }
             }
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(hold)
+                if (collapsed) { if (!dragging) collapse(false); dragging = false; return true }
                 val i = indexAt(e.x)
-                if (!dragging && i == pressedIndex) when {
+                if (!dragging && !heldFired && i == pressedIndex) when {
                     i == LEFT -> toggleTools()
                     i == QUICK -> listener?.onTool(quick)
-                    status != null -> {}
+                    status != null -> listener?.onStatusTap()
                     toolsOpen -> listener?.onTool(tools[i])
                     else -> slots.getOrNull(i)?.let { listener?.onSlot(it) }
                 }
                 pressedIndex = NONE; invalidate()
             }
-            MotionEvent.ACTION_CANCEL -> { pressedIndex = NONE; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(hold); pressedIndex = NONE; invalidate() }
         }
         return true
     }
-
     private val PAD get() = dp(12f)
 
     private companion object { const val NONE = -9; const val LEFT = -1; const val QUICK = -2; const val MIN_SCALE = 0.55f }

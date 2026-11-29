@@ -4,7 +4,7 @@ import android.graphics.Paint
 import java.util.Locale
 
 enum class EmojiCategory(val tab: String, val columns: Int, val big: Boolean) {
-    RECENT("🕘", 8, true), SMILEYS("😀", 8, true), PEOPLE("👋", 8, true), NATURE("🐻", 8, true), FOOD("🍔", 8, true),
+    FAVORITES("★", 8, true), RECENT("🕘", 8, true), SMILEYS("😀", 8, true), PEOPLE("👋", 8, true), NATURE("🐻", 8, true), FOOD("🍔", 8, true),
     ACTIVITIES("⚽", 8, true), TRAVEL("🚗", 8, true), OBJECTS("💡", 8, true), SYMBOLS("❤", 8, true), FLAGS("🏳", 6, true),
     CLASSIC(":)", 3, false), KAOMOJI("ツ", 2, false),
 }
@@ -44,11 +44,14 @@ object EmojiData {
     private var cache: Map<EmojiCategory, List<String>>? = null
 
     /** The categories that can be drawn on this phone; [recent] fills the first one. */
-    @Synchronized fun categories(recent: List<String>): Map<EmojiCategory, List<String>> {
+    @Synchronized fun categories(recent: List<String>, favorites: List<String> = emptyList(), custom: List<String> = emptyList()): Map<EmojiCategory, List<String>> {
         val built = cache ?: build().also { cache = it }
         return LinkedHashMap<EmojiCategory, List<String>>().apply {
+            put(EmojiCategory.FAVORITES, favorites)
             put(EmojiCategory.RECENT, recent)
             putAll(built)
+            // The emoticons the user added come first among the classic ones.
+            if (custom.isNotEmpty()) put(EmojiCategory.CLASSIC, (custom + (built[EmojiCategory.CLASSIC] ?: emptyList())).distinct())
         }
     }
 

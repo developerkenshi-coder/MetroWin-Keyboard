@@ -43,6 +43,15 @@ interface KeyboardListener {
     /** The finger slid over the space bar: move the cursor by [steps] characters. */
     fun onCursorMove(steps: Int)
 
+    /** Like [onCursorMove], and whether a second finger is down (select while moving) and whether to jump by words (a long slide). */
+    fun onCursorMoveMode(steps: Int, select: Boolean, word: Boolean) { onCursorMove(steps) }
+
+    /** The finger slid left over backspace: delete [words] words back; -1 means up to the start of the line. */
+    fun onBackspaceSlide(words: Int) {}
+
+    /** The globe key was held: offer the choice of keyboards (and languages of other keyboards) of the phone. */
+    fun onLanguageLongPress() {}
+
     /** Shift was held down: lock capitals. */
     fun onShiftLongPress()
 
@@ -91,6 +100,11 @@ class KeyboardView(context: Context) : View(context) {
     private var showHints = true
     private var preview = true
     private var spaceSwitchesLanguage = false
+    private var split = false                    // the rows are cut in two halves with a gap in the middle (thumb typing on a wide screen)
+    private var textScale = 1f
+    private var minTouchMs = 0L                  // a touch shorter than this is ignored (a tremor, a brush)
+    private var previewDigits = true
+    private var contrast = false
 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -110,9 +124,47 @@ class KeyboardView(context: Context) : View(context) {
         var cursorMoved = false
         var cursorAnchorX = downX
         var longFired = false
+        var slid = false
+        var lineDone = false
+        var cursorRun = 0
+        val downTime = SystemClock.uptimeMillis()
         var repeat: Runnable? = null
         val path = ArrayList<SwipePoint>()
     }
+
+    // TalkBack: every key is a virtual view with a spoken name; double tap activates it.
+    private val a11y = object : androidx.customview.widget.ExploreByTouchHelper(this) {
+        override fun getVirtualViewAt(x: Float, y: Float): Int = page?.keys?.indexOfFirst { it.contains(x, y) }?.takeIf { it >= 0 } ?: HOST_ID
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) { page?.keys?.indices?.forEach { ids.add(it) } }
+        override fun onPopulateNodeForVirtualView(id: Int, node: androidx.core.view.accessibility.AccessibilityNodeInfoCompat) {
+            val k = page?.keys?.getOrNull(id) ?: return
+            node.contentDescription = spoken(k)
+            node.setBoundsInParent(android.graphics.Rect(k.left.toInt(), k.top.toInt(), k.right.toInt().coerceAtLeast(k.left.toInt() + 1), k.bottom.toInt().coerceAtLeast(k.top.toInt() + 1)))
+            node.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK)
+        }
+        override fun onPerformActionForVirtualView(id: Int, action: Int, args: android.os.Bundle?): Boolean {
+            if (action != androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+            val k = page?.keys?.getOrNull(id) ?: return false
+            listener?.onPress(k)
+            if (k.type == KeyType.CHAR) listener?.onText(k, if (shift != 0) k.label.uppercase() else k.label) else listener?.onFunction(k, false)
+            return true
+        }
+    }
+
+    private fun spoken(k: Key): String = when (k.type) {
+        KeyType.SHIFT -> context.getString(com.metrowin.keyboard.R.string.acc_shift)
+        KeyType.BACKSPACE -> context.getString(com.metrowin.keyboard.R.string.acc_backspace)
+        KeyType.ENTER -> context.getString(com.metrowin.keyboard.R.string.acc_enter)
+        KeyType.SPACE -> context.getString(com.metrowin.keyboard.R.string.acc_space)
+        KeyType.SYMBOLS -> context.getString(com.metrowin.keyboard.R.string.acc_symbols)
+        KeyType.SYMBOLS_PAGE -> context.getString(com.metrowin.keyboard.R.string.acc_symbols_page, k.label)
+        KeyType.EMOJI -> context.getString(com.metrowin.keyboard.R.string.acc_emoji)
+        KeyType.LANGUAGE -> context.getString(com.metrowin.keyboard.R.string.acc_language)
+        KeyType.CHAR -> k.label
+    }
+
+    init { androidx.core.view.ViewCompat.setAccessibilityDelegate(this, a11y) }
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean = a11y.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
 
     private val pointers = HashMap<Int, Pointer>()
     private var fadingTrail: List<SwipePoint>? = null
@@ -120,7 +172,7 @@ class KeyboardView(context: Context) : View(context) {
 
     // --- configuration ----------------------------------------------------------------------------------------------
 
-    fun setPage(p: KeyboardPage) { page = p; layoutKeys(); requestLayout(); invalidate() }
+    fun setPage(p: KeyboardPage) { page = p; layoutKeys(); requestLayout(); invalidate(); a11y.invalidateRoot() }
     fun setColors(c: KeyboardColors) { colors = c; invalidate() }
     fun setShift(state: Int) { if (shift != state) { shift = state; invalidate() } }
     fun setLanguageName(name: String) { languageName = name; invalidate() }
@@ -132,6 +184,13 @@ class KeyboardView(context: Context) : View(context) {
         this.spaceCursorEnabled = spaceCursor; this.showHints = hints; invalidate()
     }
     fun setSpaceLanguageSwitch(on: Boolean) { spaceSwitchesLanguage = on }
+    /** Layout and touch options that are not part of the page: [split] halves, text size in percent, shortest touch in ms, preview on digits, high contrast. */
+    fun setExtras(split: Boolean, textPercent: Int, minTouchMs: Int, previewDigits: Boolean, contrast: Boolean) {
+        val relayout = this.split != split
+        this.split = split; this.textScale = textPercent / 100f; this.minTouchMs = minTouchMs.toLong(); this.previewDigits = previewDigits; this.contrast = contrast
+        if (relayout) layoutKeys()
+        invalidate()
+    }
     /** The touch correction learned by the calibration (see [Bias]); null for none. It changes only where touches land, never how the keys look. */
     fun setBias(c: DoubleArray?) { bias = c }
     fun setTouchSigma(sigma: Float) { touchSigma = sigma }
@@ -257,12 +316,19 @@ class KeyboardView(context: Context) : View(context) {
         val rowH = (h - gap * (p.rows.size + 1) - dp(2f)) / p.rows.size
         p.rows.forEachIndexed { r, row ->
             val total = row.sumOf { it.weight.toDouble() }.toFloat()
-            val unit = (contentW - gap * (row.size + 1)) / total
+            // A split keyboard leaves a gap in the middle of the rows of letters; the row with the space bar stays whole.
+            val cut = split && row.size >= 6 && row.none { it.type == KeyType.SPACE }
+            val middle = if (cut) contentW * 0.2f else 0f
+            val unit = (contentW - middle - gap * (row.size + 1)) / total
             var x = offset + gap
             val top = gap + r * (rowH + gap)
+            var seen = 0f
+            var cutDone = false
             for (k in row) {
+                if (cut && !cutDone && seen >= total / 2f - 0.01f) { x += middle; cutDone = true }
                 k.left = x; k.right = x + unit * k.weight; k.top = top; k.bottom = top + rowH
                 x = k.right + gap
+                seen += k.weight
             }
         }
     }
@@ -308,8 +374,8 @@ class KeyboardView(context: Context) : View(context) {
         else rect.set(k.left, k.top, k.right, k.bottom)
         keyPaint.color = fill
         canvas.drawRoundRect(rect, corner, corner, keyPaint)
-        if (c.strokeDp > 0f && !pressed) {
-            strokePaint.color = c.stroke; strokePaint.strokeWidth = dp(c.strokeDp)
+        if ((c.strokeDp > 0f || contrast) && !pressed) {
+            strokePaint.color = if (contrast) c.text else c.stroke; strokePaint.strokeWidth = dp(if (contrast) 1.6f else c.strokeDp)
             canvas.drawRoundRect(rect, corner, corner, strokePaint)
         }
         val fg = when {
@@ -341,7 +407,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawLabel(canvas: Canvas, text: String, cx: Float, cy: Float, size: Float, color: Int, bold: Boolean) {
-        textPaint.color = color; textPaint.textSize = size
+        textPaint.color = color; textPaint.textSize = size * textScale
         textPaint.typeface = if (bold) Fonts.semibold(context) else Fonts.light(context)
         val m = textPaint.fontMetrics
         canvas.drawText(text, cx, cy - (m.ascent + m.descent) / 2f, textPaint)
@@ -353,6 +419,7 @@ class KeyboardView(context: Context) : View(context) {
         for (p in pointers.values) {
             val k = p.key ?: continue
             if (k.type != KeyType.CHAR || p.popupKey != null || p.swiping || k.label.isEmpty()) continue
+            if (!previewDigits && !k.label[0].isLetter()) continue
             val w = maxOf(k.width * 1.35f, dp(52f)); val h = k.height * 1.3f
             var left = k.centerX - w / 2f
             left = left.coerceIn(0f, maxOf(0f, width - w))
@@ -486,6 +553,7 @@ class KeyboardView(context: Context) : View(context) {
         KeyType.SHIFT -> true
         KeyType.SPACE -> taskItems.isNotEmpty() || spaceSwitchesLanguage
         KeyType.SYMBOLS -> holdSymbolsEmoji
+        KeyType.LANGUAGE -> true
         else -> false
     }
 
@@ -496,6 +564,7 @@ class KeyboardView(context: Context) : View(context) {
             if (k !== p.startKey) return
             p.longFired = true
             if (k.type == KeyType.SHIFT) { listener?.onShiftLongPress(); return }
+            if (k.type == KeyType.LANGUAGE) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); listener?.onLanguageLongPress(); return }
             if (k.type == KeyType.SYMBOLS) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); listener?.onFunction(Key(KeyType.EMOJI), false); return }
             if (k.type == KeyType.SPACE && taskItems.isNotEmpty()) { openTask(p); return }
             if (k.type == KeyType.SPACE) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); listener?.onFunction(Key(KeyType.LANGUAGE), false); return }
@@ -536,13 +605,30 @@ class KeyboardView(context: Context) : View(context) {
         if (p.swiping) { invalidate(); return }
 
         if (start.type == KeyType.SPACE && spaceCursorEnabled) {
-            val step = dp(14f)
+            // A long slide in one direction goes on by words; a second finger on the keys selects while the cursor moves.
+            val word = abs(p.cursorRun) >= 12
+            val step = dp(if (word) 34f else 14f)
             val dx = x - p.cursorAnchorX
             if (abs(dx) >= step) {
                 val steps = (dx / step).toInt()
                 p.cursorAnchorX += steps * step
                 p.cursorMoved = true
-                listener?.onCursorMove(steps)
+                p.cursorRun = if ((p.cursorRun > 0) == (steps > 0) && p.cursorRun != 0) p.cursorRun + steps else steps
+                listener?.onCursorMoveMode(steps, pointers.size > 1, word)
+            }
+            return
+        }
+        if (start.type == KeyType.BACKSPACE) {
+            // Slide left: a word back for each step. Slide up: everything to the start of the line.
+            val dx = x - p.cursorAnchorX
+            if (dx < -dp(38f)) {
+                p.repeat?.let { removeCallbacks(it) }
+                p.slid = true; p.cursorAnchorX = x
+                listener?.onBackspaceSlide(1)
+            } else if (y - p.downY < -dp(48f) && !p.lineDone) {
+                p.repeat?.let { removeCallbacks(it) }
+                p.slid = true; p.lineDone = true
+                listener?.onBackspaceSlide(-1)
             }
             return
         }
@@ -587,6 +673,8 @@ class KeyboardView(context: Context) : View(context) {
                 }
                 p.cursorMoved || p.longFired -> {}
                 p.startKey.type == KeyType.BACKSPACE -> {}
+                // A touch that is too short to be meant (a tremor, a brush of the thumb) types nothing.
+                minTouchMs > 0 && SystemClock.uptimeMillis() - p.downTime < minTouchMs -> {}
                 else -> {
                     val k = p.key ?: keyAt(x, y)
                     if (k != null) {

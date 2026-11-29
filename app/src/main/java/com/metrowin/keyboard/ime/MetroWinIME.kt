@@ -24,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.metrowin.keyboard.AppRules
 import com.metrowin.keyboard.K
 import com.metrowin.keyboard.KeyboardApp
 import com.metrowin.keyboard.R
@@ -31,6 +32,7 @@ import com.metrowin.keyboard.clipboard.ClipItem
 import com.metrowin.keyboard.emoji.EmojiData
 import com.metrowin.keyboard.emoji.EmojiIndex
 import com.metrowin.keyboard.engine.Polyglot
+import com.metrowin.keyboard.engine.Snippets
 import com.metrowin.keyboard.engine.LanguageEngine
 import com.metrowin.keyboard.engine.SuggestOptions
 import com.metrowin.keyboard.engine.SwipePoint
@@ -50,9 +52,12 @@ import com.metrowin.keyboard.settings.HelperActivity
 import com.metrowin.keyboard.settings.SettingsActivity
 import com.metrowin.keyboard.theme.KeyboardColors
 import com.metrowin.keyboard.theme.KeyboardTheme
+import com.metrowin.keyboard.translate.Providers
 import com.metrowin.keyboard.translate.Translator
 import com.metrowin.keyboard.tutorial.Tutorial
 import com.metrowin.keyboard.ui.ClipboardPanel
+import com.metrowin.keyboard.ui.ClipResults
+import com.metrowin.keyboard.ui.MiniField
 import com.metrowin.keyboard.ui.TranslatePanel
 import com.metrowin.keyboard.ui.TutorialPanel
 import com.metrowin.keyboard.ui.EmojiPanel
@@ -66,6 +71,7 @@ import com.metrowin.keyboard.ui.KeyboardView
 import com.metrowin.keyboard.ui.Slot
 import com.metrowin.keyboard.ui.SuggestionBar
 import com.metrowin.keyboard.ui.Tool
+import com.metrowin.keyboard.voice.VoiceCommands
 import com.metrowin.keyboard.voice.VoiceInput
 import java.io.File
 import java.util.Locale
@@ -77,7 +83,7 @@ import java.util.concurrent.Executors
  */
 open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.Listener {
     private enum class Field { TEXT, PASSWORD, EMAIL, URI, NUMBER, PHONE, NONE }
-    private enum class Panel { NONE, EMOJI, CLIPBOARD, GIF, TRANSLATE, TUTORIAL }
+    private enum class Panel { NONE, EMOJI, CLIPBOARD, GIF, TRANSLATE, TUTORIAL, EDIT }
 
     private class Correction(val typed: String, val corrected: String, val delimiter: String)
     private class SwipeResult(val word: String, val inserted: String)
@@ -103,10 +109,22 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var keyboard: KeyboardView? = null
     private var emoji: EmojiPanel? = null
     private var emojiResults: EmojiResults? = null
+    private var clipResults: ClipResults? = null
+    private var miniField: MiniField? = null
+    private class Mini(val kind: String, val buffer: StringBuilder, val item: com.metrowin.keyboard.clipboard.ClipItem? = null)
+    private var mini: Mini? = null
     private var clipboardPanel: ClipboardPanel? = null
     private var gifPanel: GifPanel? = null
     private var translatePanel: TranslatePanel? = null
     private var tutorialPanel: TutorialPanel? = null
+    private var editPanel: com.metrowin.keyboard.ui.EditPanel? = null
+    private var actionRow: com.metrowin.keyboard.ui.ActionRow? = null
+    private var hasSelection = false
+    private var pkg: String? = null
+    private val edit = EditActions({ currentInputConnection }, ::sendCombo)
+    private var stickyCtrl = false
+    private var stickyAlt = false
+    private var repeatCount = 0
     private var clipBadge = false
     private var lastEdit = 0L
     private var navInset = 0
@@ -185,7 +203,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).removePrimaryClipChangedListener(clipListener)
         voice.stop()
         app.saveAll()
-        feedback.release(); translator.shutdown(); gifRepo.shutdown(); images.shutdown(); pool.shutdownNow()
+        feedback.release(); translator.shutdown(); liveTranslator.shutdown(); gifRepo.shutdown(); images.shutdown(); pool.shutdownNow()
         super.onDestroy()
     }
 
@@ -197,19 +215,24 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val bar = SuggestionBar(ctx).also { it.listener = this }
         val emoji = EmojiPanel(ctx).also { it.listener = emojiListener }
         emojiResults = EmojiResults(ctx).also { it.onPick = { e -> emojiListener.onEmoji(e) } }
+        clipResults = ClipResults(ctx).also { it.onPick = { item -> clipListener2.onPaste(item); exitMini() } }
+        miniField = MiniField(ctx)
         val clip = ClipboardPanel(ctx, app.clipboard, images).also { it.listener = clipListener2 }
         val gif = GifPanel(ctx, gifRepo, images).also { it.listener = gifListener }
         val translate = TranslatePanel(ctx, translator, prefs).also { it.listener = translateListener }
         val tutorial = TutorialPanel(ctx).also { it.onBack = { showPanel(Panel.NONE) }; it.onSeen = { prefs.tutorialSeen = Tutorial.VERSION } }
+        val editP = com.metrowin.keyboard.ui.EditPanel(ctx).also { it.listener = editListener }
         val frame = FrameLayout(ctx)
         frame.addView(kb, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        for (p in listOf(emoji, clip, gif, translate, tutorial)) {
+        for (p in listOf(emoji, clip, gif, translate, tutorial, editP)) {
             p.visibility = View.GONE
             frame.addView(p, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val strip = FrameLayout(ctx).apply { visibility = View.GONE }
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val actionRow = com.metrowin.keyboard.ui.ActionRow(ctx).also { it.visibility = View.GONE; it.onAction = { id -> if (id == "edit") onTool(Tool.EDIT) else editListener.onAction(id) } }
+        root.addView(actionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * 38).toInt()))
         root.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * 100).toInt()))
         root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // Android 15 draws the keyboard window edge to edge, behind the navigation bar (or behind the launcher's own bar drawn there).
@@ -227,7 +250,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             if (root.paddingBottom != wanted) root.setPadding(0, 0, 0, wanted)
         }
         this.root = root; this.bar = bar; this.strip = strip; this.frame = frame; this.keyboard = kb
-        this.emoji = emoji; this.clipboardPanel = clip; this.gifPanel = gif; this.translatePanel = translate; this.tutorialPanel = tutorial
+        this.emoji = emoji; this.clipboardPanel = clip; this.gifPanel = gif; this.translatePanel = translate; this.tutorialPanel = tutorial; this.editPanel = editP; this.actionRow = actionRow
         applyAll()
         return root
     }
@@ -276,6 +299,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        hasSelection = newSelStart != newSelEnd
+        updateActionRow()
         // Updates that were sent before our own last edit arrive late: they must not end the word being typed.
         val ours = SystemClock.uptimeMillis() - lastEdit < 250
         if (composing.isNotEmpty() && !ours && (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)) {
@@ -286,6 +311,12 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             main.removeCallbacks(contextRefresh)
             main.postDelayed(contextRefresh, 60)
         }
+    }
+
+    /** The row of editing buttons: always, never, or only while some text is selected. */
+    private fun updateActionRow() {
+        val show = panel == Panel.NONE && when (prefs.actionRow) { "on" -> true; "auto" -> hasSelection; else -> false } && field != Field.NONE && field != Field.NUMBER && field != Field.PHONE
+        actionRow?.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     private val contextRefresh = Runnable { refreshContext(); updateSuggestions() }
@@ -313,11 +344,29 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             else -> Field.NONE
         }
         inLauncher = LauncherLink.isLauncher(info?.packageName)
+        pkg = info?.packageName
         val noSuggestions = t and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
         // In the launcher's search box a word is not a sentence: no completion, correction or learning there.
-        predictionOn = prefs.suggestions && field == Field.TEXT && !noSuggestions && !inLauncher
+        predictionOn = prefs.suggestions && field == Field.TEXT && !noSuggestions && !inLauncher && !app.rules.bool(pkg, AppRules.NO_SUGGEST)
         val noLearning = (info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
-        learningOn = prefs.learn && field == Field.TEXT && !noLearning && !inLauncher
+        learningOn = prefs.learn && field == Field.TEXT && !noLearning && !inLauncher && !privateNow()
+    }
+
+    /** Incognito, or an app set to private typing: nothing is learned, kept in the clipboard history or counted. */
+    private fun privateNow() = prefs.incognito || app.rules.bool(pkg, AppRules.PRIVATE)
+
+    private fun autocorrectOn() = prefs.autocorrect && !app.rules.bool(pkg, AppRules.NO_AUTOCORRECT)
+
+    private fun numberRowOn(land: Boolean = isLandscape()) = if (prefs.separateLand && land) prefs.numberRowLand else prefs.numberRow
+
+    private fun isLandscape() = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+    /** A key with modifiers (Ctrl+Z...), sent as the app would get it from a hardware keyboard. */
+    private fun sendCombo(code: Int, meta: Int) {
+        val ic = currentInputConnection ?: return
+        val now = SystemClock.uptimeMillis()
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
     }
 
     private fun scheduleRefresh() {
@@ -353,7 +402,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     private fun options() = SuggestOptions(
-        autocorrect = prefs.autocorrect, nextWord = prefs.nextWord, phrases = prefs.phrases,
+        autocorrect = autocorrectOn(), nextWord = prefs.nextWord, phrases = prefs.phrases,
         blockOffensive = prefs.blockOffensive, usePersonal = learningOn || prefs.learn, smart = prefs.smartCorrect,
     )
 
@@ -373,11 +422,22 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val picture = if (prefs.usePictureAccent && prefs.imageBackground) prefs.pictureAccent else 0
         val c = KeyboardTheme.resolve(this, prefs, KeyboardTheme.isSystemDark(this), if (prefs.adaptiveColor) AdaptiveColor.color else null, picture)
         colors = c
-        kb.setColors(c); bar?.setColors(c); emoji?.setColors(c); emojiResults?.setColors(c); clipboardPanel?.setColors(c); gifPanel?.setColors(c); translatePanel?.setColors(c); tutorialPanel?.setColors(c)
+        kb.setColors(c); bar?.setColors(c); emoji?.setColors(c); emojiResults?.setColors(c); clipResults?.setColors(c); miniField?.setColors(c); clipboardPanel?.setColors(c); gifPanel?.setColors(c); translatePanel?.setColors(c); tutorialPanel?.setColors(c)
         root?.setBackgroundColor(c.background)
         kb.setBackgroundImage(backgroundBitmap(), prefs.imageDim)
-        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        kb.setMetrics(if (land) prefs.keyHeightLand else prefs.keyHeight, prefs.keyGap, prefs.keyboardWidth, prefs.keyboardAlign)
+        val land = isLandscape()
+        val sep = prefs.separateLand && land
+        // One hand: the keys shrink to one side of the screen. A height set for this app wins over the general one.
+        var width = if (sep) prefs.keyboardWidthLand else prefs.keyboardWidth
+        var align = prefs.keyboardAlign
+        if (prefs.oneHand != "off") { width = minOf(width, 78); align = prefs.oneHand }
+        val height = app.rules.int(pkg, AppRules.HEIGHT).takeIf { it > 0 } ?: if (land) prefs.keyHeightLand else prefs.keyHeight
+        kb.setMetrics(height, if (sep) prefs.keyGapLand else prefs.keyGap, width, align)
+        val wide = resources.configuration.screenWidthDp >= 600
+        kb.setExtras(prefs.split == "on" || (prefs.split == "auto" && land && wide), prefs.keyTextScale, prefs.touchMinMs, prefs.previewDigits, prefs.highContrast)
+        bar?.setBarHeight(when (prefs.barSize) { "small" -> 38f; "large" -> 54f; else -> 46f })
+        editPanel?.setColors(c)
+        actionRow?.setColors(c); updateActionRow()
         kb.setBias(prefs.calibBias(land)); kb.setTouchSigma(prefs.calibSigma); kb.setHoldSymbolsEmoji(prefs.symbolsHoldEmoji); kb.setSpaceTask(spaceTaskItems()); bar?.setMenuButton(!prefs.spaceTask)
         kb.setBehavior(prefs.longPressSymbols, prefs.longPressMs, prefs.swipe && field == Field.TEXT, prefs.spaceCursor, prefs.keyHints, prefs.keyPreview)
         bar?.setQuickTool(Tool.from(prefs.quickTool)); bar?.setBadge(clipBadge && Tool.from(prefs.quickTool) == Tool.CLIPBOARD)
@@ -398,8 +458,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         // shouldOfferSwitchingToNextInputMethod is from Android 9; on 8.x only our own languages can be switched.
         val multi = (several || (Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod())) && prefs.languageKey
         val p = when (page) {
-            Page.LETTERS -> KeyboardBuilder.letters(layout, prefs.numberRow, prefs.keyHints, multi, prefs.emojiKey)
-            Page.SYMBOLS_1, Page.SYMBOLS_2, Page.SYMBOLS_3 -> KeyboardBuilder.symbols(page, prefs.numberRow, layout, prefs.emojiKey)
+            Page.LETTERS -> KeyboardBuilder.letters(layout, numberRowOn(), prefs.keyHints, multi, prefs.emojiKey, prefs.arrangement, when (field) { Field.EMAIL -> "email"; Field.URI -> "url"; else -> "text" }, prefs.bottomSwap)
+            Page.SYMBOLS_1, Page.SYMBOLS_2, Page.SYMBOLS_3 -> KeyboardBuilder.symbols(page, numberRowOn(), layout, prefs.emojiKey)
             Page.NUMBERS -> KeyboardBuilder.numbers(field == Field.PHONE)
         }
         kb.setPage(p)
@@ -457,6 +517,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onPress(key: Key) {
         endVoiceText()
+        if (voicePaused) { voicePaused = false; bar?.setStatus(null) }
         feedback.press(key.type)
     }
 
@@ -464,6 +525,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onText(key: Key, text: String) {
         lastSwipe = null
+        if (!privateNow()) app.stats.key(if (text.length == 1 && text[0].isLetter()) text.lowercase() else null)
         typeText(text)
     }
 
@@ -499,10 +561,22 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         setLanguage(all[(i + 1) % all.size])
     }
 
-    override fun onCursorMove(steps: Int) {
+    override fun onCursorMove(steps: Int) = onCursorMoveMode(steps, select = false, word = false)
+
+    override fun onCursorMoveMode(steps: Int, select: Boolean, word: Boolean) {
         finishWord(false)
+        if (word) { repeat(kotlin.math.abs(steps)) { edit.moveWord(if (steps > 0) 1 else -1, select) }; return }
         val code = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-        repeat(kotlin.math.abs(steps)) { sendDownUpKeyEvents(code) }
+        repeat(kotlin.math.abs(steps)) { if (select) sendCombo(code, KeyEvent.META_SHIFT_ON) else sendDownUpKeyEvents(code) }
+    }
+
+    override fun onLanguageLongPress() { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
+
+    override fun onBackspaceSlide(words: Int) {
+        finishWord(false)
+        if (words < 0) edit.deleteToLineStart() else repeat(words) { edit.deleteWord() }
+        lastCorrection = null
+        main.postDelayed({ refreshContext(); updateSuggestions() }, 30)
     }
 
     // --- typing -----------------------------------------------------------------------------------------------------
@@ -515,7 +589,16 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         lastEdit = SystemClock.uptimeMillis()
         if (gifSearching) { typeIntoGifSearch(text); return }
         if (emojiSearching) { typeIntoEmojiSearch(text); return }
+        if (mini != null) { miniType(text); return }
         val ic = currentInputConnection ?: return
+        // Ctrl or Alt held from the Edit panel: the next letter goes as a shortcut (Ctrl+C...), then the modifier lets go.
+        if ((stickyCtrl || stickyAlt) && text.length == 1 && text[0].isLetterOrDigit()) {
+            finishWord(false)
+            val meta = (if (stickyCtrl) KeyEvent.META_CTRL_ON else 0) or (if (stickyAlt) KeyEvent.META_ALT_ON else 0)
+            sendCombo(KeyEvent.keyCodeFromString("KEYCODE_" + text.uppercase()), meta)
+            stickyCtrl = false; stickyAlt = false; editPanel?.refresh()
+            return
+        }
         lastCorrection = null
         val layout = currentLayout()
         val isWord = predictionOn && page == Page.LETTERS &&
@@ -546,6 +629,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         lastEdit = SystemClock.uptimeMillis()
         if (gifSearching) { typeIntoGifSearch(" "); return }
         if (emojiSearching) { typeIntoEmojiSearch(" "); return }
+        if (mini != null) { miniType(" "); return }
         val ic = currentInputConnection ?: return
         val now = SystemClock.uptimeMillis()
         if (composing.isNotEmpty()) {
@@ -558,7 +642,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                 before.last() == ' ' && before[before.length - 2].let { it.isLetterOrDigit() || it == ')' || it == '"' }
             ) {
                 ic.deleteSurroundingText(1, 0)
-                ic.commitText(". ", 1)
+                ic.commitText(prefs.doubleSpaceChar + " ", 1)
                 lastSpaceTime = 0
             } else {
                 ic.commitText(" ", 1)
@@ -566,13 +650,21 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             }
         }
         autoSpace = false
-        refreshContext(); updateShiftFromCursor(); updateSuggestions()
+        refreshContext(); updateShiftFromCursor(); updateSuggestions(); capsAfterMarks(); scheduleLive()
+    }
+
+    /** After a space that follows one of the marks the user chose (a colon, say), the next letter is a capital. */
+    private fun capsAfterMarks() {
+        if (!prefs.autoCaps || field != Field.TEXT || page != Page.LETTERS || shift == 2 || inLauncher) return
+        val b = currentInputConnection?.getTextBeforeCursor(2, 0) ?: return
+        if (b.length == 2 && b[1] == ' ' && b[0] in prefs.autoCapsMarks) setShift(1)
     }
 
     private fun enter() {
         lastEdit = SystemClock.uptimeMillis()
         if (gifSearching) { gifPanel?.run(gifQuery.toString().ifBlank { null }); exitGifSearch(); return }
         if (emojiSearching) { showPanel(Panel.EMOJI); return }
+        if (mini != null) { miniEnter(); return }
         val ic = currentInputConnection ?: return
         finishWord(autocorrect = true, delimiter = "\n")
         val info = currentInputEditorInfo
@@ -586,11 +678,13 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     private fun backspace(repeat: Boolean) {
         lastEdit = SystemClock.uptimeMillis()
+        repeatCount = if (repeat) repeatCount + 1 else 0
         if (gifSearching) { if (gifQuery.isNotEmpty()) gifQuery.deleteCharAt(gifQuery.length - 1); showGifQuery(); return }
         if (emojiSearching) {
             if (emojiQuery.isEmpty()) showPanel(Panel.EMOJI) else { emojiQuery.deleteCharAt(emojiQuery.length - 1); showEmojiQuery() }
             return
         }
+        if (mini != null) { miniBackspace(); return }
         val ic = currentInputConnection ?: return
         if (composing.isNotEmpty()) {
             composing.setLength(composing.length - 1)
@@ -610,6 +704,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                 composing.append(lc.typed)
                 ic.setComposingText(composing, 1)
                 ic.endBatchEdit()
+                if (!privateNow()) app.stats.undone()
                 lastCorrection = null
                 if (learningOn) {
                     engine?.user?.learn(null, lc.typed.lowercase())
@@ -621,6 +716,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         }
         lastCorrection = null
         autoSpace = false
+        // Held long enough, backspace goes on by whole words.
+        if (repeat && repeatCount > 14 && edit.deleteWord()) { main.postDelayed({ refreshContext(); updateSuggestions() }, 30); updateShiftSoon(); return }
+        edit.noteBackspace()
+        if (!privateNow()) app.stats.deleted()
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         main.postDelayed({ refreshContext(); updateSuggestions() }, 30)
         updateShiftSoon()
@@ -634,14 +733,41 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val ic = currentInputConnection
         val typed = composing.toString()
         var final = typed
-        val s = latest
-        if (autocorrect && prefs.autocorrect && predictionOn && s != null && s.typed == typed && s.autocorrect != null) final = s.autocorrect
+        var expanded = false
+        // A text shortcut ("addr" -> the address) wins over every correction, and backspace takes it back like one.
+        val snippet = if (autocorrect && field == Field.TEXT) snippets().expand(typed, currentLayout().locale, ::clipText) else null
+        if (snippet != null) { final = snippet; expanded = true }
+        else {
+            val s = latest
+            if (autocorrect && autocorrectOn() && predictionOn && s != null && s.typed == typed && s.autocorrect != null) final = s.autocorrect
+            // A name or an acronym typed in small letters gets the capitals it had when it was written right.
+            else if (autocorrect && autocorrectOn() && predictionOn && typed == typed.lowercase()) proper.get(typed)?.let { final = it }
+        }
+        val mid = learningOn && typed[0].isUpperCase() && midSentence(typed.length)
         composing.setLength(0)
         ic?.commitText(final, 1)
         lastCorrection = if (final != typed) Correction(typed, final, delimiter) else null
-        learn(final)
+        if (!expanded) { learn(final); if (learningOn) proper.note(typed, mid) }
+        if (!privateNow()) { app.stats.word(); if (final != typed && !expanded) app.stats.corrected() }
         latest = null
     }
+
+    /** Whether the word of [len] letters just typed follows other text in its sentence (so a capital on it is part of the word). */
+    private fun midSentence(len: Int): Boolean {
+        val before = currentInputConnection?.getTextBeforeCursor(len + 4, 0) ?: return false
+        val rest = before.dropLast(len).trimEnd(' ')
+        return rest.isNotEmpty() && rest.last() !in ".!?\n:"
+    }
+
+    private var snippetRaw = ""
+    private var snippetSet = com.metrowin.keyboard.engine.Snippets("")
+    private fun snippets(): com.metrowin.keyboard.engine.Snippets {
+        val raw = prefs.snippets
+        if (raw != snippetRaw) { snippetRaw = raw; snippetSet = com.metrowin.keyboard.engine.Snippets(raw) }
+        return snippetSet
+    }
+    private val proper by lazy { com.metrowin.keyboard.engine.ProperWords({ prefs.properWords }, { prefs.properWords = it }) }
+    private fun clipText(): String? = app.clipboard.all().firstOrNull { !it.image }?.text
 
     private fun learn(word: String) {
         val w = word.lowercase()
@@ -662,11 +788,13 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         // A panel (GIFs, clipboard, translation...) has the place of the keys: the bar must not go on offering the words of what was
         // just typed above it, as if the keys were still there.
         if (panel != Panel.NONE) { latest = null; suggestSeq++; b.setSlots(listOf(null, null, null)); return }
+        // "@ma": names from the contacts, when the user turned that on and allowed it.
+        contactToken()?.let { token -> queryContacts(token, ++suggestSeq); return }
         // ":dog": the emoji for the word after a colon take the bar (the colon itself is already in the text, the word is being composed).
         val wanted = emojiWanted()
         if (wanted != null) {
             suggestSeq++
-            val found = EmojiData.drawable(emojiIndex().search(wanted, 40))
+            val found = EmojiData.drawable(emojiSearch(wanted, 40))
             if (found.isNotEmpty()) { latest = null; b.setSlots(found.map { Slot(it, emoji = true) }); return }
         }
         if (eng == null || !predictionOn) { b.setSlots(listOf(null, null, null)); return }
@@ -678,6 +806,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val ctx = ctxWords; val after = afterWord
         val home = currentLayout().id
         val ids = if (prefs.multiLanguage) (listOf(home) + activeLayouts().map { it.id }.filter { it != home }).take(4) else listOf(home)
+        // A word already written that the cursor is in or at the end of: the bar offers its replacements, as for a word being typed.
+        val around = if (typed.isEmpty()) wordAroundCursor() else null
         worker.execute {
             if (seq != suggestSeq) return@execute
             // All the active languages together (loading one that is not loaded yet takes a moment, here, off the main thread).
@@ -686,9 +816,15 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                 val r = poly.forTyped(typed, p1, p2, after, opts, touch, ctx)
                 main.post { if (seq == suggestSeq) { latest = r; showWordSlots(r) } }
             } else {
-                val next = poly.nextWords(p1, p2, 3, opts, ctx)
-                val phrase = poly.phrase(p1, opts, ctx)
-                main.post { if (seq == suggestSeq) { latest = null; showNextSlots(next, phrase) } }
+                val re = around?.let { poly.forTyped(it.first, null, null, null, opts, null, ctx) }
+                val alt = re?.candidates?.filter { !it.equals(around.first, true) }?.take(3).orEmpty()
+                if (re != null && alt.isNotEmpty()) {
+                    main.post { if (seq == suggestSeq) { latest = null; showReplacements(around.first, alt, re.autocorrect) } }
+                } else {
+                    val next = poly.nextWords(p1, p2, 3, opts, ctx)
+                    val phrase = poly.phrase(p1, opts, ctx)
+                    main.post { if (seq == suggestSeq) { latest = null; showNextSlots(next, phrase) } }
+                }
             }
         }
     }
@@ -709,17 +845,97 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         } else {
             listOf(others.getOrNull(0)?.let { Slot(it) }, Slot(r.typed, literal = !r.typedIsKnown, best = r.typedIsKnown), others.getOrNull(1)?.let { Slot(it) })
         }
-        bar?.setSlots(slots)
+        // A shortcut of the user's, or "date" / "time", offers its text in the first place.
+        val locale = currentLayout().locale
+        val special = snippets().expand(r.typed, locale, ::clipText) ?: Snippets.dateOrTime(r.typed, locale)
+        bar?.setSlots(if (special != null) listOf(Slot(special, phrase = true), slots[1], slots[2]) else slots)
+    }
+
+    /** Alternatives for a word that is already in the text. The first is the one the engine would have chosen. */
+    /** The letters typed after an @ that starts a word, when contact names are wanted and allowed; null otherwise. */
+    private fun contactToken(): String? {
+        if (!prefs.contactsSuggest || field != Field.TEXT || privateNow() || !predictionOn) return null
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+        val before = currentInputConnection?.getTextBeforeCursor(25, 0) ?: return null
+        return Regex("(?:^|\\s)@(\\p{L}{1,20})\$").find(before)?.groupValues?.get(1)
+    }
+
+    private fun queryContacts(token: String, seqNow: Int) {
+        worker.execute {
+            val names = runCatching {
+                val like = token + "%"
+                contentResolver.query(
+                    android.provider.ContactsContract.Contacts.CONTENT_URI, arrayOf(android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY),
+                    android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY + " LIKE ? OR " + android.provider.ContactsContract.Contacts.DISPLAY_NAME_PRIMARY + " LIKE ?", arrayOf(like, "% " + like),
+                    android.provider.ContactsContract.Contacts.TIMES_CONTACTED + " DESC",
+                )?.use { c -> generateSequence { if (c.moveToNext()) c.getString(0) else null }.take(12).toList() }.orEmpty()
+            }.getOrDefault(emptyList()).map { it.substringBefore(' ') }.distinct().take(3)
+            main.post { if (seqNow == suggestSeq) { latest = null; val s = names.map { Slot(it, contact = true, replaces = "@" + token) }; bar?.setSlots(listOf(s.getOrNull(1), s.getOrNull(0), s.getOrNull(2))) } }
+        }
+    }
+
+    private fun showReplacements(word: String, alt: List<String>, best: String?) {
+        val c = alt.map { Slot(Text.matchCase(word, it, currentLayout().locale), best = it == best, replaces = word) }
+        bar?.setSlots(listOf(c.getOrNull(1), c.getOrNull(0), c.getOrNull(2)))
     }
 
     private fun showNextSlots(next: List<String>, phrase: String?) {
         val n = next.map { capitalise(it) }
-        bar?.setSlots(listOf(n.getOrNull(1)?.let { Slot(it) }, n.getOrNull(0)?.let { Slot(it, best = true) }, phrase?.let { Slot(capitalise(it), phrase = true) } ?: n.getOrNull(2)?.let { Slot(it) }))
+        val lc = lastCorrection
+        // Left: take the correction back, or the code that was just copied. Right: the emoji of the word just written, if it has one.
+        val left = when {
+            lc != null -> Slot(lc.typed, undo = true)
+            else -> recentCode()?.let { Slot(it, otp = true) } ?: n.getOrNull(1)?.let { Slot(it) }
+        }
+        val right = phrase?.let { Slot(capitalise(it), phrase = true) } ?: emojiFor(prevWord)?.let { Slot(it, emoji = true, replaces = "") } ?: n.getOrNull(2)?.let { Slot(it) }
+        bar?.setSlots(listOf(left, n.getOrNull(0)?.let { Slot(it, best = true) }, right))
+    }
+
+    /** A code of 4 to 8 digits copied in the last two minutes (a one-time password): offered on the bar, one tap to type it. */
+    private fun recentCode(): String? {
+        if (privateNow()) return null
+        val c = app.clipboard.all().firstOrNull { !it.image } ?: return null
+        val t = c.text?.trim() ?: return null
+        return if (System.currentTimeMillis() - c.time < 120_000 && Regex("\\d{4,8}").matches(t)) t else null
+    }
+
+    private fun emojiFor(word: String?): String? {
+        if (word == null || word.length < 3 || !prefs.smartEmoji) return null
+        return EmojiData.drawable(emojiSearch(word, 1)).firstOrNull()
+    }
+
+    /** The word the cursor is in or at the end of (in text that was already written), with how many of its letters are before and after the cursor. */
+    private fun wordAroundCursor(): Triple<String, Int, Int>? {
+        val ic = currentInputConnection ?: return null
+        val b = ic.getTextBeforeCursor(30, 0) ?: return null
+        val a = ic.getTextAfterCursor(30, 0) ?: ""
+        var i = b.length; while (i > 0 && Text.isWordChar(b[i - 1])) i--
+        var j = 0; while (j < a.length && Text.isWordChar(a[j])) j++
+        val lb = b.length - i
+        if (lb == 0) return null
+        val w = b.substring(i) + a.substring(0, j)
+        return if (w.length >= 2) Triple(w, lb, j) else null
     }
 
     override fun onSlot(slot: Slot) {
         endVoiceText()
         val ic = currentInputConnection ?: return
+        if (slot.undo) { backspace(false); return }
+        if (slot.otp) { ic.commitText(slot.text, 1); latest = null; refreshContext(); updateSuggestions(); return }
+        if (slot.translated) { applyLiveTranslation(slot.text); return }
+        if (slot.contact) {
+            composing.setLength(0); ic.finishComposingText(); ic.deleteSurroundingText(slot.replaces?.length ?: 0, 0); ic.commitText("@" + slot.text + " ", 1)
+            latest = null; refreshContext(); updateSuggestions()
+            return
+        }
+        if (slot.replaces != null && !slot.emoji) {
+            // A word already in the text: the one the cursor is in or at the end of is swapped for the choice.
+            val around = wordAroundCursor()
+            if (around != null && around.first == slot.replaces) { ic.deleteSurroundingText(around.second, around.third); ic.commitText(slot.text, 1) }
+            latest = null; refreshContext(); updateSuggestions()
+            return
+        }
+        if (slot.emoji && slot.replaces != null) { ic.commitText(slot.text, 1); rememberEmoji(slot.text); refreshContext(); updateSuggestions(); return }
         if (slot.emoji) {
             // The colon and the word typed after it become the emoji.
             ic.beginBatchEdit()
@@ -755,6 +971,24 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         text.split(' ').filter { it.isNotEmpty() }.forEach { learn(it) }
         latest = null
         refreshContext(); updateShiftFromCursor(); updateSuggestions()
+    }
+
+    /** Held on a suggestion: the word typed is added to the dictionary; any other is forgotten if the keyboard had learned it. */
+    override fun onSlotLong(slot: Slot) {
+        if (slot.emoji || slot.otp || slot.undo || slot.translated || slot.phrase) return
+        val word = (slot.replaces ?: slot.text).lowercase()
+        val engines = cachedEngines().ifEmpty { listOfNotNull(engine) }
+        if (slot.literal) {
+            engines.firstOrNull()?.user?.let { it.learn(null, word); it.learn(null, word) }
+            engines.forEach { it.user.clearRejected(word) }
+            Toast.makeText(this, getString(R.string.word_added, slot.text), Toast.LENGTH_SHORT).show()
+        } else {
+            val had = engines.filter { it.user.count(word) > 0 }
+            had.forEach { it.user.forget(word) }
+            proper.forget(word)
+            Toast.makeText(this, getString(if (had.isEmpty()) R.string.word_unknown_forget else R.string.word_forgotten, slot.text), Toast.LENGTH_SHORT).show()
+        }
+        updateSuggestions()
     }
 
     // --- swipe typing -----------------------------------------------------------------------------------------------
@@ -803,6 +1037,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             add(TaskItem("translate", Icon.TRANSLATE, getString(R.string.st_translate)))
             add(TaskItem("clipboard", Icon.CLIPBOARD, getString(R.string.st_clipboard)))
             add(TaskItem("mic", Icon.MIC, getString(R.string.st_voice)))
+            add(TaskItem("edit", Icon.EDIT, getString(R.string.st_edit)))
             if (activeLayouts().size > 1 || (Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod())) add(TaskItem("language", Icon.GLOBE, getString(R.string.st_language)))
             add(TaskItem("help", Icon.HELP, getString(R.string.st_help)))
             add(TaskItem("settings", Icon.SETTINGS, getString(R.string.st_settings)))
@@ -816,6 +1051,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             "translate" -> onTool(Tool.TRANSLATE)
             "clipboard" -> onTool(Tool.CLIPBOARD)
             "mic" -> onTool(Tool.MIC)
+            "edit" -> onTool(Tool.EDIT)
             "help" -> onTool(Tool.HELP)
             "settings" -> onTool(Tool.SETTINGS)
             "language" -> switchLanguage()
@@ -830,12 +1066,14 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             Tool.TRANSLATE -> { if (field == Field.PASSWORD) toastPrivate() else { finishWord(false); showPanel(Panel.TRANSLATE) } }
             Tool.HELP -> { finishWord(false); showPanel(Panel.TUTORIAL) }
             Tool.MIC -> toggleVoice()
+            Tool.EDIT -> { finishWord(false); showPanel(Panel.EDIT) }
             Tool.SETTINGS -> startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         if (tool != Tool.MIC) bar?.closeTools()
     }
 
     private fun showPanel(p: Panel) {
+        exitMini()
         exitEmojiSearch()
         panel = p
         if (p != Panel.GIF) { exitGifSearch(); strip?.removeAllViews(); strip?.visibility = View.GONE }
@@ -843,6 +1081,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         keyboard?.visibility = if (p == Panel.NONE) View.VISIBLE else View.INVISIBLE
         translatePanel?.visibility = if (p == Panel.TRANSLATE) View.VISIBLE else View.GONE
         tutorialPanel?.visibility = if (p == Panel.TUTORIAL) View.VISIBLE else View.GONE
+        editPanel?.visibility = if (p == Panel.EDIT) View.VISIBLE else View.GONE
         emoji?.visibility = if (p == Panel.EMOJI) View.VISIBLE else View.GONE
         clipboardPanel?.visibility = if (p == Panel.CLIPBOARD) View.VISIBLE else View.GONE
         gifPanel?.visibility = if (p == Panel.GIF) View.VISIBLE else View.GONE
@@ -851,32 +1090,146 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                 // As tall as the keyboard, never more: the panel takes its place and nothing else.
                 val h = keyboard?.measuredHeight ?: 0
                 emoji?.let { v -> if (h > 0 && v.layoutParams.height != h) { v.layoutParams = v.layoutParams.apply { height = h } } }
-                emoji?.open(prefs.emojiRecent)
+                emoji?.open(emojiRanked(), favorites(), customEmoticons())
             }
             Panel.CLIPBOARD -> { clipBadge = false; bar?.setBadge(false); clipboardPanel?.refresh() }
             Panel.TRANSLATE -> translatePanel?.open()
+            Panel.EDIT -> editPanel?.open()
             Panel.TUTORIAL -> tutorialPanel?.open(Tutorial.startIndex(prefs.tutorialSeen))
-            Panel.GIF -> { gifPanel?.setLanguage(currentLayout().locale.language); gifPanel?.run(null) }
+            Panel.GIF -> { gifPanel?.setLanguage(currentLayout().locale.language); gifPanel?.openFresh() }
             Panel.NONE -> {}
         }
+        updateActionRow()
         if (p == Panel.NONE) updateSuggestions()
+    }
+
+    // --- editing ----------------------------------------------------------------------------------------------------
+
+    private val editListener = object : com.metrowin.keyboard.ui.EditPanel.Listener {
+        override fun onBack() = showPanel(Panel.NONE)
+
+        override fun onAction(id: String) {
+            finishWord(false)
+            val rules = app.rules
+            when (id) {
+                "undo" -> edit.undo(); "redo" -> edit.redo()
+                "selectAll" -> edit.selectAll(); "selectWord" -> edit.selectWord(); "selectLine" -> edit.selectLine()
+                "cut" -> edit.cut(); "copy" -> edit.copy(); "paste" -> edit.paste()
+                "pastePlain" -> edit.pastePlain((getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MetroWinIME))
+                "case" -> edit.cycleCase(currentLayout().locale)
+                "delWord" -> edit.deleteWord(); "delLine" -> edit.deleteLine()
+                "restore" -> if (!edit.restore()) Toast.makeText(this@MetroWinIME, R.string.ed_nothing_deleted, Toast.LENGTH_SHORT).show()
+                "spell" -> {
+                    val engines = cachedEngines().ifEmpty { listOfNotNull(engine) }
+                    if (!edit.nextError { w -> engines.any { it.dictionary.contains(w) || it.user.count(w) > 0 } }) Toast.makeText(this@MetroWinIME, R.string.ed_no_errors, Toast.LENGTH_SHORT).show()
+                }
+                "up" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP); "down" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN)
+                "left" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT); "right" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
+                "wordLeft" -> edit.moveWord(-1); "wordRight" -> edit.moveWord(1)
+                "home" -> edit.lineEdge(false); "end" -> edit.lineEdge(true); "docStart" -> edit.textEdge(false); "docEnd" -> edit.textEdge(true)
+                "tab" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_TAB); "esc" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_ESCAPE)
+                "ctrl" -> stickyCtrl = !stickyCtrl; "alt" -> stickyAlt = !stickyAlt
+                "autocorrect" -> prefs.putBoolean(K.AUTOCORRECT, !prefs.autocorrect)
+                "suggestions" -> prefs.putBoolean(K.SUGGESTIONS, !prefs.suggestions)
+                "incognito" -> { prefs.incognito = !prefs.incognito; classify(currentInputEditorInfo) }
+                "oneHand" -> prefs.oneHand = when (prefs.oneHand) { "off" -> "left"; "left" -> "right"; else -> "off" }
+                "translateLive" -> prefs.putBoolean(K.TRANSLATE_LIVE, !prefs.translateLive)
+                "profile" -> app.profiles.next()?.let { app.profiles.apply(it) }
+                "appNoSuggest" -> { pkg?.let { rules.toggle(it, AppRules.NO_SUGGEST) }; classify(currentInputEditorInfo) }
+                "appNoAutocorrect" -> pkg?.let { rules.toggle(it, AppRules.NO_AUTOCORRECT) }
+                "appPrivate" -> { pkg?.let { rules.toggle(it, AppRules.PRIVATE) }; classify(currentInputEditorInfo) }
+                "appNoClip" -> pkg?.let { rules.toggle(it, AppRules.NO_CLIP) }
+                "appGifLink" -> pkg?.let { rules.toggle(it, AppRules.GIF_LINK) }
+                "appHeight" -> pkg?.let { p ->
+                    val steps = listOf(0, 80, 90, 110, 120, 140)
+                    rules.set(p, AppRules.HEIGHT, steps[(steps.indexOf(rules.int(p, AppRules.HEIGHT)).coerceAtLeast(0) + 1) % steps.size])
+                    scheduleRefresh()
+                }
+                "settings" -> startActivity(Intent(this@MetroWinIME, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            lastCorrection = null
+            main.postDelayed({ refreshContext(); updateSuggestions() }, 40)
+            editPanel?.refresh()
+        }
+
+        override fun stateOf(id: String): Boolean? = when (id) {
+            "ctrl" -> stickyCtrl; "alt" -> stickyAlt
+            "autocorrect" -> prefs.autocorrect; "suggestions" -> prefs.suggestions; "incognito" -> prefs.incognito
+            "oneHand" -> prefs.oneHand != "off"; "translateLive" -> prefs.translateLive
+            "appNoSuggest" -> app.rules.bool(pkg, AppRules.NO_SUGGEST); "appNoAutocorrect" -> app.rules.bool(pkg, AppRules.NO_AUTOCORRECT)
+            "appPrivate" -> app.rules.bool(pkg, AppRules.PRIVATE); "appNoClip" -> app.rules.bool(pkg, AppRules.NO_CLIP); "appGifLink" -> app.rules.bool(pkg, AppRules.GIF_LINK)
+            "appHeight" -> app.rules.int(pkg, AppRules.HEIGHT) > 0
+            "profile" -> app.profiles.current != null
+            else -> null
+        }
+
+        override fun labelOf(id: String): String? = when (id) {
+            "oneHand" -> getString(when (prefs.oneHand) { "left" -> R.string.q_one_hand_left; "right" -> R.string.q_one_hand_right; else -> R.string.q_one_hand_off })
+            "appHeight" -> app.rules.int(pkg, AppRules.HEIGHT).let { if (it == 0) getString(R.string.q_height_default) else getString(R.string.q_height_value, it) }
+            "profile" -> app.profiles.current?.let { getString(R.string.q_profile_value, it) } ?: getString(R.string.q_profile_none)
+            else -> null
+        }
+    }
+
+    // Hardware keyboards: Ctrl+Z / Y / A / X / C / V and Ctrl+Space (next language) while the keyboard is the active input method.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.isCtrlPressed && !event.isAltPressed) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_Z -> { if (event.isShiftPressed) edit.redo() else edit.undo(); return true }
+                KeyEvent.KEYCODE_Y -> { edit.redo(); return true }
+                KeyEvent.KEYCODE_SPACE -> { switchLanguage(); return true }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     // --- emoji ------------------------------------------------------------------------------------------------------
 
     private val emojiListener = object : EmojiPanel.Listener {
         override fun onEmoji(text: String) {
-            currentInputConnection?.commitText(text, 1)
+            currentInputConnection?.commitText(tonePref(text), 1)
             rememberEmoji(text)
             lastSwipe = null
         }
         override fun onBackspace() = sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         override fun onBack() = showPanel(Panel.NONE)
         override fun onSearch() = enterEmojiSearch()
+        override fun isFavorite(emoji: String) = emoji in favorites()
+        override fun onFavorite(emoji: String) {
+            val now = favorites().let { if (emoji in it) it - emoji else it + emoji }
+            prefs.putString(K.EMOJI_FAVORITES, now.joinToString("\u001F"))
+            this@MetroWinIME.emoji?.open(emojiRanked(), favorites(), customEmoticons())
+        }
+        override fun onTone(base: String, chosen: String) {
+            val lines = prefs.string("emoji_tones").lineSequence().filter { it.isNotBlank() && !it.startsWith(base + "=") }.toList() + "$base=$chosen"
+            prefs.putString("emoji_tones", lines.takeLast(60).joinToString("\n"))
+        }
     }
 
     private fun rememberEmoji(text: String) {
+        if (privateNow()) return
         prefs.emojiRecent = (listOf(text) + prefs.emojiRecent.filter { it != text }).take(32)
+        val c = emojiCounts(); c[text] = (c[text] ?: 0) + 1
+        prefs.putString(K.EMOJI_COUNTS, c.entries.sortedByDescending { it.value }.take(80).joinToString("\u001F") { it.key + ":" + it.value })
+    }
+
+    private fun emojiCounts(): MutableMap<String, Int> = prefs.string(K.EMOJI_COUNTS).split('\u001F').mapNotNull { s -> val i = s.lastIndexOf(':'); if (i > 0) s.substring(0, i) to (s.substring(i + 1).toIntOrNull() ?: 0) else null }.toMap().toMutableMap()
+
+    /** The emoji of the first tab: the most used, with the newest ahead of equally used ones. */
+    private fun emojiRanked(): List<String> {
+        val counts = emojiCounts(); val recent = prefs.emojiRecent
+        return (recent + counts.keys).distinct().sortedByDescending { (counts[it] ?: 0) * 2.0 + (32 - recent.indexOf(it).let { i -> if (i < 0) 32 else i }) / 32.0 }.take(40)
+    }
+
+    private fun favorites(): List<String> = prefs.string(K.EMOJI_FAVORITES).split('\u001F').filter { it.isNotEmpty() }
+    private fun customEmoticons(): List<String> = prefs.customEmoticons.split('\n', ' ').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** The skin tone the user last chose for [base], if any: tapping the plain emoji types that one. */
+    private fun tonePref(base: String): String = prefs.string("emoji_tones").lineSequence().firstOrNull { it.startsWith(base + "=") }?.substringAfter('=') ?: base
+
+    private fun emojiSearch(q: String, limit: Int): List<String> {
+        val langs = (listOf(currentLayout().locale.language) + activeLayouts().map { it.locale.language }).distinct()
+        return langs.flatMap { EmojiIndex.load(this, it).search(q, limit) }.distinct().take(limit)
     }
 
     private fun emojiIndex() = EmojiIndex.load(this, currentLayout().locale.language)
@@ -917,7 +1270,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     private fun showEmojiQuery() {
         val q = emojiQuery.toString().trim()
-        val found = if (q.isEmpty()) prefs.emojiRecent else EmojiData.drawable(emojiIndex().search(q, 80))
+        val found = if (q.isEmpty()) prefs.emojiRecent else EmojiData.drawable(emojiSearch(q, 80))
         bar?.setStatus(getString(R.string.emoji_search_prefix) + " " + emojiQuery.toString().ifEmpty { "…" })
         emojiResults?.setResults(found, q.isNotEmpty() && found.isEmpty())
     }
@@ -937,11 +1290,81 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             startActivity(Intent(this@MetroWinIME, HelperActivity::class.java).putExtra(HelperActivity.EXTRA_MODE, HelperActivity.MODE_CLIP_IMAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         override fun onBack() = showPanel(Panel.NONE)
+        override fun onPasteText(text: String) { currentInputConnection?.commitText(text, 1) }
+        override fun onSearch() = enterMini("clipSearch", null)
+        override fun onEdit(item: ClipItem) = enterMini("clipEdit", item)
+        override fun onTag(item: ClipItem) = enterMini("clipTag", item)
+        override fun onKindAction(kind: com.metrowin.keyboard.clipboard.ClipKind, text: String) {
+            val intent = when (kind) {
+                com.metrowin.keyboard.clipboard.ClipKind.URL -> Intent(Intent.ACTION_VIEW, android.net.Uri.parse(if (text.startsWith("www.", true)) "https://$text" else text))
+                com.metrowin.keyboard.clipboard.ClipKind.PHONE -> Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + text.filter { it.isDigit() || it == '+' }))
+                com.metrowin.keyboard.clipboard.ClipKind.EMAIL -> Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:$text"))
+                else -> return
+            }
+            runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+
+    // --- a small text typed with the keyboard: a clipboard search, an edit, a tag --------------------------------
+
+    /** The keyboard types into a small field above the keys instead of the app: [kind] says which, [item] is the clipboard item being edited. */
+    private fun enterMini(kind: String, item: ClipItem?) {
+        showPanel(Panel.NONE)
+        val start = when (kind) { "clipEdit" -> item?.text.orEmpty(); "clipTag" -> item?.tag.orEmpty(); else -> "" }
+        mini = Mini(kind, StringBuilder(start), item)
+        val view: View? = if (kind == "clipSearch") clipResults else miniField
+        (view?.parent as? ViewGroup)?.removeView(view)
+        strip?.removeAllViews(); view?.let { strip?.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
+        strip?.visibility = View.VISIBLE
+        showMini()
+    }
+
+    private fun showMini() {
+        val m = mini ?: return
+        val q = m.buffer.toString()
+        when (m.kind) {
+            "clipSearch" -> {
+                val found = app.clipboard.search(q)
+                bar?.setStatus(getString(R.string.clip_search_prefix) + " " + q.ifEmpty { "…" })
+                clipResults?.setResults(found, q.isNotEmpty() && found.isEmpty())
+            }
+            else -> {
+                bar?.setStatus(getString(R.string.mini_hint))
+                miniField?.show(getString(if (m.kind == "clipTag") R.string.clip_tag_prompt else R.string.clip_edit_prompt), q)
+            }
+        }
+    }
+
+    private fun exitMini() {
+        if (mini == null) return
+        mini = null
+        bar?.setStatus(null)
+        strip?.removeAllViews(); strip?.visibility = View.GONE
+    }
+
+    private fun miniType(text: String) { mini?.buffer?.append(text); showMini() }
+
+    private fun miniBackspace() {
+        val m = mini ?: return
+        if (m.buffer.isNotEmpty()) m.buffer.deleteCharAt(m.buffer.length - 1) else if (m.kind == "clipSearch") { exitMini(); showPanel(Panel.CLIPBOARD); return }
+        showMini()
+    }
+
+    private fun miniEnter() {
+        val m = mini ?: return
+        val text = m.buffer.toString()
+        exitMini()
+        when (m.kind) {
+            "clipEdit" -> m.item?.let { app.clipboard.setText(it.id, text) }
+            "clipTag" -> m.item?.let { app.clipboard.setTag(it.id, text) }
+        }
+        showPanel(Panel.CLIPBOARD)
+        clipboardPanel?.setQuery(if (m.kind == "clipSearch") text else null)
     }
 
     /** Takes what was just copied into the history (text and pictures), unless the field it came from is private. */
     private fun captureClip(copied: Boolean) {
-        if (!prefs.clipboard || field == Field.PASSWORD) return
+        if (!prefs.clipboard || field == Field.PASSWORD || privateNow() || app.rules.bool(pkg, AppRules.NO_CLIP)) return
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip: ClipData = runCatching { cm.primaryClip }.getOrNull() ?: return
         if (clip.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) return
@@ -957,13 +1380,59 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             return
         }
         val text = runCatching { item.coerceToText(this) }.getOrNull()?.toString().orEmpty()
-        if (text.isNotBlank() && app.clipboard.addText(text, copied) && panel != Panel.CLIPBOARD) {
+        if (text.isNotBlank() && app.clipboard.addText(text, copied, codeLifetime(text)) && panel != Panel.CLIPBOARD) {
             clipBadge = true
             if (Tool.from(prefs.quickTool) == Tool.CLIPBOARD) bar?.setBadge(true)
         }
     }
 
+    /** A code of 4 to 8 digits (a one-time password) is not kept for long: how long, in ms, or 0 for the usual way. */
+    private fun codeLifetime(text: String) = if (prefs.clipOtpSeconds > 0 && Regex("\\d{4,8}").matches(text.trim())) prefs.clipOtpSeconds * 1000L else 0L
+
     private fun toastPrivate() = Toast.makeText(this, R.string.tr_private_field, Toast.LENGTH_SHORT).show()
+
+    // --- translation as you type ------------------------------------------------------------------------------------
+
+    private val liveTranslator by lazy { Translator(prefs) }
+    private var liveSource = ""
+    private val liveRun = Runnable { startLiveTranslation() }
+
+    /** With "translate as I type" on, a pause after a space translates the sentence being written; the bar offers the result. */
+    private fun scheduleLive() {
+        main.removeCallbacks(liveRun)
+        if (prefs.translateLive && field == Field.TEXT && !privateNow() && composing.isEmpty() && panel == Panel.NONE && liveTranslator.problem() == null) main.postDelayed(liveRun, 900)
+    }
+
+    private fun startLiveTranslation() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(300, 0)?.toString() ?: return
+        val body = before.trimEnd().trimEnd('.', '!', '?')
+        val from = body.lastIndexOfAny(charArrayOf('.', '!', '?', '\n')) + 1
+        val source = before.substring(from)
+        if (source.trim().length < 12) return
+        liveSource = source
+        liveTranslator.translate(source.trim(), Providers.AUTO, prefs.translateTarget) { r ->
+            r.onSuccess { t ->
+                if (liveSource != source || composing.isNotEmpty() || t.text.equals(source.trim(), true)) return@onSuccess
+                val short = if (t.text.length > 60) t.text.take(58) + "…" else t.text
+                bar?.setSlots(listOf(null, Slot(t.text, translated = true, best = true).copy(text = t.text), null))
+                liveShown = short
+            }
+        }
+    }
+    private var liveShown = ""
+
+    private fun applyLiveTranslation(result: String) {
+        val ic = currentInputConnection ?: return
+        val source = liveSource
+        val before = ic.getTextBeforeCursor(source.length, 0)?.toString()
+        if (before == source) {
+            val lead = source.takeWhile { it.isWhitespace() }; val trail = source.takeLastWhile { it.isWhitespace() }
+            ic.beginBatchEdit(); ic.deleteSurroundingText(source.length, 0); ic.commitText(lead + result + trail, 1); ic.endBatchEdit()
+        }
+        liveSource = ""
+        refreshContext(); updateSuggestions()
+    }
 
     // --- translation ------------------------------------------------------------------------------------------------
 
@@ -1010,6 +1479,15 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         override fun openSettings() {
             startActivity(Intent(this@MetroWinIME, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+
+        override fun loadPair(): Pair<String, String>? {
+            val s = app.rules.str(pkg, AppRules.TR_SRC); val t = app.rules.str(pkg, AppRules.TR_TGT)
+            return if (s != null && t != null) s to t else null
+        }
+
+        override fun savePair(source: String, target: String) { pkg?.let { app.rules.set(it, AppRules.TR_SRC, source); app.rules.set(it, AppRules.TR_TGT, target) } }
+
+        override fun isPrivate() = privateNow()
     }
 
     // --- GIF --------------------------------------------------------------------------------------------------------
@@ -1019,11 +1497,36 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         override fun onBack() = showPanel(Panel.NONE)
         override fun onOpenSettings() { startActivity(Intent(this@MetroWinIME, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         override fun onSearch() = enterGifSearch()
+        override fun favorites() = gifList(K.GIF_FAVORITES)
+        override fun recents() = gifList(K.GIF_RECENT)
+        override fun onToggleFavorite(item: GifItem): Boolean {
+            val now = gifList(K.GIF_FAVORITES)
+            val has = now.any { it.fullUrl == item.fullUrl }
+            saveGifList(K.GIF_FAVORITES, if (has) now.filter { it.fullUrl != item.fullUrl } else listOf(item) + now)
+            return !has
+        }
+    }
+
+    private fun gifList(key: String): List<GifItem> = runCatching {
+        val a = org.json.JSONArray(prefs.string(key, "[]"))
+        (0 until a.length()).map { a.getJSONObject(it).let { o -> GifItem(o.getString("p"), o.getString("f"), o.optString("t")) } }
+    }.getOrDefault(emptyList())
+
+    private fun saveGifList(key: String, items: List<GifItem>) {
+        val a = org.json.JSONArray()
+        items.take(60).forEach { a.put(org.json.JSONObject().put("p", it.previewUrl).put("f", it.fullUrl).put("t", it.title)) }
+        prefs.putString(key, a.toString())
+    }
+
+    private fun rememberGif(item: GifItem) {
+        if (privateNow()) return
+        saveGifList(K.GIF_RECENT, (listOf(item) + gifList(K.GIF_RECENT).filter { it.fullUrl != item.fullUrl }).take(30))
     }
 
     private fun sendGif(item: GifItem) {
+        rememberGif(item)
         val info = currentInputEditorInfo
-        val canSend = ContentSender.supports(info, "image/gif")
+        val canSend = ContentSender.supports(info, "image/gif") && !app.rules.bool(pkg, AppRules.GIF_LINK)
         if (!canSend) {
             // The app takes no pictures: give the link instead, which most chats turn into the GIF.
             if (prefs.gifLinkFallback && item.fullUrl.startsWith("https://")) { currentInputConnection?.commitText(item.fullUrl + " ", 1); exitGifSearch(); showPanel(Panel.NONE) }
@@ -1081,14 +1584,14 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     // --- voice ------------------------------------------------------------------------------------------------------
 
     private fun toggleVoice() {
-        if (voice.isActive) voice.stop() else { finishWord(false); voice.start(currentLayout().locale.toLanguageTag()) }
+        if (voice.isActive) { voice.stop(); voicePaused = true } else { voicePaused = false; finishWord(false); voice.start(voiceTag()) }
     }
 
     internal val voiceCallbacks = object : VoiceInput.Callbacks {
         override fun onListening(on: Boolean) {
             if (!on) endVoiceText()
             bar?.setVoiceActive(on)
-            bar?.setStatus(if (on) getString(R.string.voice_listening) else null)
+            bar?.setStatus(if (on) voiceStatus() else if (voicePaused) getString(R.string.voice_paused) else null)
         }
         // What is heard is written in the field as it comes, as the text being composed; the bar only says that it listens.
         override fun onPartial(text: String) {
@@ -1098,12 +1601,16 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         }
         override fun onResult(text: String) {
             val ic = currentInputConnection ?: return
-            if (!voiceText) startVoiceText(ic, text)
-            ic.commitText(voiceLead + voiceCase(text) + " ", 1)
+            val said = if (prefs.voiceCommands) VoiceCommands.process(text, voiceTag()) else VoiceCommands.Result(text, 0)
+            if (said.deleteWords > 0) { endVoiceText(); repeat(said.deleteWords) { edit.deleteWord() }; return }
+            val spoken = if (prefs.voicePunct) VoiceCommands.polish(said.text, currentLayout().locale) else said.text
+            if (spoken.isBlank()) return
+            if (!voiceText) startVoiceText(ic, spoken)
+            ic.commitText(voiceLead + voiceCase(spoken) + " ", 1)
             voiceText = false
             if (shift == 1) setShift(0)
             refreshContext(); updateShiftFromCursor()
-            bar?.setStatus(if (voice.isActive) getString(R.string.voice_listening) else null)
+            bar?.setStatus(if (voice.isActive) voiceStatus() else null)
         }
         override fun onNeedPermission() {
             Toast.makeText(this@MetroWinIME, R.string.voice_permission, Toast.LENGTH_LONG).show()
@@ -1114,6 +1621,20 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     private var voiceText = false
+    private var voicePaused = false
+    private var voiceTagOverride: String? = null
+    private fun voiceTag() = voiceTagOverride ?: currentLayout().locale.toLanguageTag()
+    private fun voiceStatus() = getString(R.string.voice_listening) + " · " + Locale.forLanguageTag(voiceTag()).language.uppercase() + "  ⟲"
+
+    /** The status text was tapped while listening: dictate in the next of the active languages. */
+    override fun onStatusTap() {
+        if (!voice.isActive) return
+        val tags = activeLayouts().map { it.locale.toLanguageTag() }.distinct()
+        if (tags.size < 2) return
+        voiceTagOverride = tags[(tags.indexOf(voiceTag()) + 1) % tags.size]
+        voice.stop()
+        main.postDelayed({ voicePaused = false; voice.start(voiceTag()) }, 300)
+    }
     private var voiceLead = ""
     private var voiceCapital = false
 

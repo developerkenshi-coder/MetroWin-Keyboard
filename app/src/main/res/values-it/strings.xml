@@ -224,11 +224,13 @@
         <item>Segui il sistema</item>
         <item>Scuro</item>
         <item>Chiaro</item>
+        <item>@string/theme_mode_schedule</item>
     </string-array>
     <string-array name="theme_mode_values">
         <item>system</item>
         <item>dark</item>
         <item>light</item>
+        <item>schedule</item>
     </string-array>
     <string-array name="align_names">
         <item>Sinistra</item>
@@ -362,8 +364,8 @@
     <string name="tr_copied">Copiato</string>
     <string-array name="translate_provider_names"><item>Google (senza chiave)</item><item>Google Cloud (tua chiave)</item><item>DeepL (tua chiave)</item><item>LibreTranslate (tuo server)</item><item>MyMemory</item></string-array>
     <string-array name="translate_provider_values"><item>google</item><item>google_cloud</item><item>deepl</item><item>libre</item><item>mymemory</item></string-array>
-    <string-array name="quick_tool_names"><item>Appunti</item><item>Traduci</item><item>GIF</item><item>Emoji</item><item>Voce</item><item>Aiuto</item><item>Impostazioni</item></string-array>
-    <string-array name="quick_tool_values"><item>clipboard</item><item>translate</item><item>gif</item><item>emoji</item><item>mic</item><item>help</item><item>settings</item></string-array>
+    <string-array name="quick_tool_names"><item>Appunti</item><item>Traduci</item><item>GIF</item><item>Emoji</item><item>Voce</item><item>Modifica</item><item>Aiuto</item><item>Impostazioni</item></string-array>
+    <string-array name="quick_tool_values"><item>clipboard</item><item>translate</item><item>gif</item><item>emoji</item><item>mic</item><item>edit</item><item>help</item><item>settings</item></string-array>
     <string name="pref_language_key_title">Mostra il tasto mondo</string>
     <string name="pref_language_key_summary">Nascondilo per allargare la barra spaziatrice. Con più lingue, tieni premuta la barra spaziatrice per cambiare lingua.</string>
     <string name="pref_translate_usage_title">Caratteri rimasti nel tuo piano</string>
