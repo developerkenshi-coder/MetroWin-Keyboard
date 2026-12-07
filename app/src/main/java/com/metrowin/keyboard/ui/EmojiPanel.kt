@@ -134,7 +134,7 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
     /** Called each time the panel is shown, so recent emoji and the tab list are current. */
     fun open(recentEmoji: List<String>, favorites: List<String> = emptyList(), custom: List<String> = emptyList()) {
         recent = recentEmoji
-        data = EmojiData.categories(recent, favorites, custom).filter { it.value.isNotEmpty() }
+        data = EmojiData.categories(context, recent, favorites, custom).filter { it.value.isNotEmpty() }
         if (current !in data || (recent.isNotEmpty() && current == EmojiCategory.SMILEYS)) current = data.keys.first()
         buildItems()
         rebuildTabs()
