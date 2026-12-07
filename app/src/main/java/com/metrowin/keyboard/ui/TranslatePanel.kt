@@ -102,14 +102,14 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
         fieldChip.text = context.getString(R.string.tr_field); clipChip.text = context.getString(R.string.tr_clipboard)
         sourceHead.addView(fieldChip); sourceHead.addView(clipChip); sourceHead.addView(counter)
         sourceCard.addView(sourceHead, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        source.textSize = 14f; source.typeface = Fonts.regular(context)
+        source.textSize = 14f; source.typeface = Fonts.regular(context); source.quickBreaks()
         sourceCard.addView(ScrollView(context).apply { addView(source) }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         sourceCard.setPadding(dp(10f).toInt(), dp(5f).toInt(), dp(10f).toInt(), dp(5f).toInt())
         body.addView(sourceCard, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.8f).apply { setMargins(0, dp(3f).toInt(), 0, dp(3f).toInt()) })
         // The translation.
         resultCard.orientation = VERTICAL
         label(resultLabel); resultCard.addView(resultLabel)
-        result.textSize = 16f; result.typeface = Fonts.regular(context)
+        result.textSize = 16f; result.typeface = Fonts.regular(context); result.quickBreaks()
         resultCard.addView(ScrollView(context).apply { addView(result) }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val problemRow = LinearLayout(context).apply { orientation = HORIZONTAL }
         for (t in listOf(retry, settingsLink)) { t.textSize = 13f; t.typeface = Fonts.semibold(context); t.setPadding(0, dp(4f).toInt(), dp(18f).toInt(), dp(2f).toInt()); t.visibility = GONE; problemRow.addView(t) }
@@ -198,7 +198,7 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
         fromField = field
         val text = if (field) listener?.readField()?.also { wasSelection = it.second }?.first else listener?.readClipboard().also { wasSelection = false }
         sourceText = text.orEmpty()
-        source.text = sourceText.ifBlank { context.getString(if (field) R.string.tr_empty_field else R.string.tr_empty_clipboard) }
+        source.text = Providers.preview(sourceText).ifBlank { context.getString(if (field) R.string.tr_empty_field else R.string.tr_empty_clipboard) }
         sourceLabel.text = context.getString(when { !field -> R.string.tr_from_clipboard; wasSelection -> R.string.tr_from_selection; else -> R.string.tr_from_text }).uppercase()
         counter.text = if (sourceText.isBlank()) "" else context.getString(R.string.tr_chars, sourceText.length)
         resultText = ""; translated = false; detected = null
@@ -222,9 +222,9 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
         }
         result.text = context.getString(R.string.tr_working); translated = false; showProblem(false); paint()
         val src = prefs.translateSource; val tgt = prefs.translateTarget
-        translator.translate(sourceText, src, tgt) { r ->
+        translator.translate(sourceText, src, tgt, { n, total -> if (total > 1 && !translated) result.text = context.getString(R.string.tr_working) + "  $n/$total" }) { r ->
             r.onSuccess { t ->
-                resultText = t.text; result.text = t.text; translated = true; detected = t.detectedLanguage
+                resultText = t.text; result.text = Providers.preview(t.text); translated = true; detected = t.detectedLanguage
                 showProblem(false); refreshLabels(); paint(); remember(sourceText, t.text, t.detectedLanguage ?: src, tgt)
             }.onFailure { result.text = context.getString(R.string.tr_error); translated = false; showProblem(true, withSettings = true); paint() }
         }
@@ -236,7 +236,7 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
         prefs.translateSource = tgt; prefs.translateTarget = src
         listener?.savePair(prefs.translateSource, prefs.translateTarget)
         // Translate the result back: it becomes the new source.
-        if (translated) { sourceText = resultText; source.text = resultText; counter.text = context.getString(R.string.tr_chars, resultText.length); resultText = ""; result.text = ""; translated = false }
+        if (translated) { sourceText = resultText; source.text = Providers.preview(resultText); counter.text = context.getString(R.string.tr_chars, resultText.length); resultText = ""; result.text = ""; translated = false }
         refreshLabels(); run()
     }
 
@@ -340,7 +340,7 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
         var items: List<Entry> = emptyList()
         override fun getItemCount() = items.size.coerceAtLeast(1)
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val tv = TextView(parent.context).apply { textSize = 13f; typeface = Fonts.regular(parent.context); maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(12f).toInt(), dp(8f).toInt(), dp(12f).toInt(), dp(8f).toInt()) }
+            val tv = TextView(parent.context).apply { textSize = 13f; typeface = Fonts.regular(parent.context); maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; quickBreaks(); setPadding(dp(12f).toInt(), dp(8f).toInt(), dp(12f).toInt(), dp(8f).toInt()) }
             tv.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(6f).toInt(), dp(3f).toInt(), dp(6f).toInt(), dp(3f).toInt()) }
             return object : RecyclerView.ViewHolder(tv) {}
         }
@@ -359,8 +359,8 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
             tv.setOnClickListener {
                 prefs.translateSource = e.from.ifBlank { Providers.AUTO }; prefs.translateTarget = e.to
                 closeHistory()
-                sourceText = e.source; source.text = e.source; counter.text = context.getString(R.string.tr_chars, e.source.length)
-                resultText = e.result; result.text = e.result; translated = true; showProblem(false); refreshLabels(); paint()
+                sourceText = e.source; source.text = Providers.preview(e.source); counter.text = context.getString(R.string.tr_chars, e.source.length)
+                resultText = e.result; result.text = Providers.preview(e.result); translated = true; showProblem(false); refreshLabels(); paint()
             }
         }
     }

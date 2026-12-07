@@ -427,6 +427,8 @@
     <string name="pref_calibrate_summary">Scrivi qualche frase e la tastiera impara dove cadono le tue dita e quanto grandi devono essere i tasti</string>
     <string name="pref_calibrate_on_title">Usa la calibrazione</string>
     <string name="pref_calibrate_on_summary">Corregge dove cadono i tocchi. I tasti hanno lo stesso aspetto</string>
+    <string name="pref_calibrate_live_title">Continua a calibrarsi mentre scrivo</string>
+    <string name="pref_calibrate_live_summary">Impara dalle lettere che correggi e segue come tocchi, un poco alla volta. Restano solo numeri, su questo telefono</string>
     <string name="pref_calibrate_reset_title">Rimuovi la calibrazione</string>
     <string name="tile_calibrate_title">Calibra la tastiera</string>
     <string name="tile_calibrate_body">Scrivi qualche frase e impara dove cadono le tue dita.</string>

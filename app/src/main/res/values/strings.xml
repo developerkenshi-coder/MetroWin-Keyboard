@@ -427,6 +427,8 @@
     <string name="pref_calibrate_summary">Type a few sentences and the keyboard learns where your fingers land and how big the keys should be</string>
     <string name="pref_calibrate_on_title">Use the calibration</string>
     <string name="pref_calibrate_on_summary">Corrects where your touches land. The keys look the same</string>
+    <string name="pref_calibrate_live_title">Keep calibrating while I type</string>
+    <string name="pref_calibrate_live_summary">Learns from the letters you correct and follows how you tap, a little at a time. Only numbers are kept, on this phone</string>
     <string name="pref_calibrate_reset_title">Remove the calibration</string>
     <string name="tile_calibrate_title">Calibrate the keyboard</string>
     <string name="tile_calibrate_body">Type a few sentences and it learns where your fingers land.</string>

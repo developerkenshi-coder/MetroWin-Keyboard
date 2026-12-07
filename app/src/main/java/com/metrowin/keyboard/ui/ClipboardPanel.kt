@@ -20,6 +20,9 @@ import com.metrowin.keyboard.clipboard.ClipKind
 import com.metrowin.keyboard.clipboard.ClipboardStore
 import com.metrowin.keyboard.theme.KeyboardColors
 
+/** How much of a clipboard item the list lays out: three lines show a few hundred letters at most. */
+private const val PREVIEW = 400
+
 /**
  * The saved clipboard. Tap to paste. A header with the search, picture and clear buttons, a row of filters (all, pinned, and the user's
  * tags), and cards that show what a text is (link, number, code...). Hold a card for its actions: edit, tag, open or call. The check
@@ -177,7 +180,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
             val line = LinearLayout(ctx).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val thumb = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             val badge = TextView(ctx).apply { textSize = 10f; gravity = Gravity.CENTER; typeface = Fonts.semibold(ctx); setPadding(dp(6f).toInt(), dp(2f).toInt(), dp(6f).toInt(), dp(2f).toInt()) }
-            val text = TextView(ctx).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; textSize = 14f; setPadding(dp(12f).toInt(), dp(8f).toInt(), dp(8f).toInt(), dp(8f).toInt()) }
+            val text = TextView(ctx).apply { maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; quickBreaks(); textSize = 14f; setPadding(dp(12f).toInt(), dp(8f).toInt(), dp(8f).toInt(), dp(8f).toInt()) }
             val pin = IconButton(ctx, Icon.PIN)
             val remove = IconButton(ctx, Icon.CLOSE)
             line.addView(thumb, LayoutParams(dp(64f).toInt(), dp(56f).toInt()))
@@ -220,7 +223,8 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
                 if (file != null) images.load(file.toURI().toString(), 220) { bmp: Bitmap? -> if (h.bindingAdapterPosition == position || h.bindingAdapterPosition == RecyclerView.NO_POSITION) h.thumb.setImageBitmap(bmp) }
             } else {
                 h.thumb.visibility = View.GONE
-                h.text.text = item.text
+                // Three lines show a few hundred letters at most: laying out all of a 20,000-letter item for them is wasted work.
+                h.text.text = item.text?.take(PREVIEW)
             }
             fillActions(h, item, kind)
             h.card.setOnClickListener {
@@ -269,14 +273,14 @@ class ClipResults(context: Context) : FrameLayout(context) {
     private val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun getItemCount() = items.size
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val tv = TextView(parent.context).apply { textSize = 13f; maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(10f).toInt(), dp(8f).toInt(), dp(10f).toInt(), dp(8f).toInt()) }
+            val tv = TextView(parent.context).apply { textSize = 13f; maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END; quickBreaks(); setPadding(dp(10f).toInt(), dp(8f).toInt(), dp(10f).toInt(), dp(8f).toInt()) }
             tv.layoutParams = RecyclerView.LayoutParams(dp(170f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT).apply { setMargins(dp(3f).toInt(), dp(4f).toInt(), dp(3f).toInt(), dp(4f).toInt()) }
             return object : RecyclerView.ViewHolder(tv) {}
         }
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val tv = holder.itemView as TextView
             val item = items[position]
-            tv.text = item.text
+            tv.text = item.text?.take(PREVIEW)
             tv.setTextColor(colors?.text ?: 0xFFFFFFFF.toInt())
             tv.background = GradientDrawable().apply { setColor(this@ClipResults.colors?.key ?: 0x33FFFFFF); cornerRadius = dp(6f) }
             tv.setOnClickListener { onPick?.invoke(item) }
@@ -304,7 +308,7 @@ class ClipResults(context: Context) : FrameLayout(context) {
 /** The text being edited or tagged, shown in the strip above the keys while the user types it with the keyboard. */
 class MiniField(context: Context) : FrameLayout(context) {
     private val label = TextView(context).apply { textSize = 12f; setPadding(dp(14f).toInt(), dp(6f).toInt(), dp(14f).toInt(), 0) }
-    private val text = TextView(context).apply { textSize = 16f; setPadding(dp(14f).toInt(), dp(4f).toInt(), dp(14f).toInt(), dp(6f).toInt()); typeface = Fonts.regular(context) }
+    private val text = TextView(context).apply { textSize = 16f; quickBreaks(); setPadding(dp(14f).toInt(), dp(4f).toInt(), dp(14f).toInt(), dp(6f).toInt()); typeface = Fonts.regular(context) }
     private val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
     init {

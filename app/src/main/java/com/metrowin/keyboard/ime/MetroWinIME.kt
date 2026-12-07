@@ -35,6 +35,10 @@ import com.metrowin.keyboard.engine.Polyglot
 import com.metrowin.keyboard.engine.Snippets
 import com.metrowin.keyboard.engine.LanguageEngine
 import com.metrowin.keyboard.engine.SuggestOptions
+import com.metrowin.keyboard.calibration.Bias
+import com.metrowin.keyboard.calibration.Calibrator
+import com.metrowin.keyboard.calibration.LiveCalibrator
+import com.metrowin.keyboard.calibration.LiveTap
 import com.metrowin.keyboard.engine.SwipePoint
 import com.metrowin.keyboard.engine.Text
 import com.metrowin.keyboard.engine.WordSuggestions
@@ -148,9 +152,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     // Where each letter of the word being typed was tapped, for the correction (see Corrector). Kept as a log of the last letters typed
     // that is checked against the word before use, so a word that was not typed key by key (a restored one) simply has no touch data.
-    private class Tapped(val ch: Char, val touch: Map<Char, Float>?)
+    private class Tapped(val ch: Char, val touch: Map<Char, Float>?, val tap: LiveTap? = null)
     private val tapped = ArrayList<Tapped>()
     private var pendingTouch: Map<Char, Float>? = null
+    private var pendingTap: LiveTap? = null
     private var prevWord: String? = null
     private var prevWord2: String? = null
     // The words of the text before the cursor (for the language of the text) and the one after it, when typing in the middle.
@@ -434,7 +439,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         editPanel?.setColors(c)
         actionRow?.setColors(c); updateActionRow()
         kb.setWantTouch(predictionOn && prefs.smartCorrect)
-        kb.setBias(prefs.calibBias(land)); kb.setTouchSigma(prefs.calibSigma); kb.setHoldSymbolsEmoji(prefs.symbolsHoldEmoji); kb.setSpaceTask(spaceTaskItems()); bar?.setMenuButton(!prefs.spaceTask)
+        kb.setWantLive(prefs.calibLive && prefs.calibOn)
+        applyTouchModel(kb, land); kb.setHoldSymbolsEmoji(prefs.symbolsHoldEmoji); kb.setSpaceTask(spaceTaskItems()); bar?.setMenuButton(!prefs.spaceTask)
         kb.setBehavior(prefs.longPressSymbols, prefs.longPressMs, prefs.swipe && field == Field.TEXT, prefs.spaceCursor, prefs.keyHints, prefs.keyPreview)
         bar?.setQuickTool(Tool.from(prefs.quickTool)); bar?.setBadge(clipBadge && Tool.from(prefs.quickTool) == Tool.CLIPBOARD)
         clipboardPanel?.setImagesEnabled(prefs.clipboardImages)
@@ -538,6 +544,12 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onTouch(likelihood: Map<Char, Float>) { pendingTouch = likelihood }
 
+    override fun onTap(tap: LiveTap) {
+        if (!liveOn()) return
+        pendingTap = tap
+        liveModel()?.let { m -> if (m.noteKey()) { keyboard?.let { applyTouchModel(it, isLandscape()) }; saveLive(m) } }
+    }
+
     override fun onText(key: Key, text: String) {
         lastSwipe = null
         if (!privateNow()) app.stats.key(if (text.length == 1 && text[0].isLetter()) text.lowercase() else null)
@@ -597,11 +609,13 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     // --- typing -----------------------------------------------------------------------------------------------------
 
     private fun typeText(text: String) {
-        try { typeTextNow(text) } finally { pendingTouch = null }
+        try { typeTextNow(text) } finally { pendingTouch = null; pendingTap = null }
     }
 
     private fun typeTextNow(text: String) {
         lastEdit = SystemClock.uptimeMillis()
+        // Another key after an automatic correction: the user did not take it back, so its letters are labelled for live calibration.
+        commitLiveHold()
         if (gifSearching) { typeIntoGifSearch(text); return }
         if (emojiSearching) { typeIntoEmojiSearch(text); return }
         if (mini != null) { miniType(text); return }
@@ -619,7 +633,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val isWord = predictionOn && page == Page.LETTERS &&
             (text.all { Text.isWordChar(it) } || (text.length == 1 && Text.isApostrophe(text[0]) && layout.joinApostrophe && composing.isNotEmpty()))
         if (isWord) {
-            for ((i, ch) in text.withIndex()) tapped += Tapped(ch.lowercaseChar(), if (i == 0) pendingTouch else null)
+            relabelRetyped(text)
+            for ((i, ch) in text.withIndex()) tapped += Tapped(ch.lowercaseChar(), if (i == 0) pendingTouch else null, if (i == 0) pendingTap else null)
             if (tapped.size > 64) tapped.subList(0, 32).clear()
             composing.append(text)
             ic.setComposingText(composing, 1)
@@ -704,7 +719,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val ic = currentInputConnection ?: return
         if (composing.isNotEmpty()) {
             composing.setLength(composing.length - 1)
-            tapped.removeLastOrNull()
+            val gone = tapped.removeLastOrNull()
+            lastGone = if (liveOn()) gone else null
+            if (gone != null && liveOn()) liveModel()?.noteDelete()
+            goneAt = SystemClock.uptimeMillis()
             if (composing.isEmpty()) ic.commitText("", 1) else ic.setComposingText(composing, 1)
             updateSuggestions()
             return
@@ -722,6 +740,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                 ic.endBatchEdit()
                 if (!privateNow()) app.stats.undone()
                 lastCorrection = null
+                liveHold = null      // the correction was wrong, so what it said about the taps is not used
                 if (learningOn) {
                     engine?.user?.learn(null, lc.typed.lowercase())
                     for (e in cachedEngines().ifEmpty { listOfNotNull(engine) }) e.user.reject(lc.typed.lowercase(), lc.corrected.lowercase())
@@ -770,12 +789,106 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             else if (autocorrect && autocorrectOn() && predictionOn && typed == typed.lowercase()) proper.get(typed)?.let { final = it }
         }
         val mid = learningOn && typed[0].isUpperCase() && midSentence(typed.length)
+        liveLabelWord(typed, final, expanded)
         composing.setLength(0)
         ic?.commitText(final, 1)
         lastCorrection = if (final != typed) Correction(typed, final, delimiter) else null
         if (!expanded) { learn(final); if (learningOn) proper.note(typed, mid) }
         if (!privateNow()) { app.stats.word(); if (final != typed && !expanded) app.stats.corrected() }
         latest = null
+    }
+
+    // --- live calibration -------------------------------------------------------------------------------------------
+    // The keyboard keeps calibrating while the user types (see LiveCalibrator): every letter tap is a sample once it is known which key
+    // was meant. A word left alone (and known) means every letter hit its key; a letter deleted and retyped as a neighbouring key was
+    // meant for that key; a letter the automatic correction changed, and the user did not take back, was meant for the corrected letter.
+
+    private class Label(val tap: LiveTap, val meant: Char, val mx: Float, val my: Float, val weight: Double)
+    private var live: LiveCalibrator? = null
+    private var liveHold: List<Label>? = null          // labels of a corrected word, waiting to see whether the user takes the correction back
+    private var lastGone: Tapped? = null               // the letter just deleted from the word being typed
+    private var goneAt = 0L
+
+    /** How many labelled taps the live model has taken in (for the tests). */
+    internal val liveSamples get() = live?.samples ?: 0
+
+    private fun liveOn() = prefs.calibLive && prefs.calibOn && field == Field.TEXT && !privateNow() && Calibrator.current == null
+
+    /** What makes one keyboard geometry different from another for the correction: the size and place of the keys on the screen. */
+    private fun liveSignature(land: Boolean) = listOf(
+        land, if (land) prefs.keyHeightLand else prefs.keyHeight, app.rules.int(pkg, AppRules.HEIGHT), if (land) prefs.keyGapLand else prefs.keyGap,
+        if (land) prefs.keyboardWidthLand else prefs.keyboardWidth, prefs.split, prefs.oneHand, if (land) prefs.numberRowLand else prefs.numberRow, prefs.separateLand,
+    ).joinToString("|")
+
+    /** The model for the keyboard as it is now: the one in memory, else the saved one, else a new one that starts from the saved calibration. */
+    private fun liveModel(): LiveCalibrator? {
+        val land = isLandscape()
+        val sig = liveSignature(land)
+        val base = prefs.calibBias(land)
+        live?.let { if (it.geometry == sig && it.baseKey == Bias.encode(base)) return it }
+        val saved = LiveCalibrator.decode(prefs.string(if (land) K.CALIB_LIVE_LAND else K.CALIB_LIVE), base, sig)
+        return (saved ?: LiveCalibrator(base, sig)).also { live = it }
+    }
+
+    private fun liveAdd(l: Label) {
+        val m = liveModel() ?: return
+        if (m.add(l.tap, l.meant, l.mx, l.my, l.weight)) {
+            keyboard?.let { applyTouchModel(it, isLandscape()) }
+            saveLive(m)
+        }
+    }
+
+    private fun saveLive(m: LiveCalibrator) = prefs.putString(if (isLandscape()) K.CALIB_LIVE_LAND else K.CALIB_LIVE, m.encode())
+
+    /** Gives the keyboard the touch correction, key areas and spread to use: the live model's when it is on, else the saved calibration. */
+    private fun applyTouchModel(kb: KeyboardView, land: Boolean) {
+        val m = if (prefs.calibLive && prefs.calibOn) liveModel() else null
+        kb.setBias(m?.bias ?: prefs.calibBias(land))
+        kb.setKeyAdjust(m?.keyAdjust())
+        kb.setTouchSigma(m?.sigma(prefs.calibSigma) ?: prefs.calibSigma)
+    }
+
+    private fun commitLiveHold() { liveHold?.let { h -> liveHold = null; h.forEach(::liveAdd) } }
+
+    private fun farFromTap(t: LiveTap, x: Float, y: Float) = Math.hypot(((x - t.hitX) / t.refW).toDouble(), ((y - t.hitY) / t.refH).toDouble()) > 1.5
+
+    /** A letter was deleted and the next one typed is another key near it: the finger meant that key. */
+    private fun relabelRetyped(text: String) {
+        val gone = lastGone; lastGone = null
+        val tap = gone?.tap ?: return
+        if (text.length != 1 || SystemClock.uptimeMillis() - goneAt > 1500 || !liveOn()) return
+        val c = text[0].lowercaseChar()
+        if (c == gone.ch) return
+        val at = keyboard?.letterCenters()?.get(c) ?: return
+        if (!farFromTap(tap, at.x, at.y)) liveAdd(Label(tap, c, at.x, at.y, 0.7))
+    }
+
+    /** The word is finished: its letters become samples. [final] is what was committed ([typed] unless the correction changed it). */
+    private fun liveLabelWord(typed: String, final: String, expanded: Boolean) {
+        if (expanded || !liveOn() || typed.isEmpty()) return
+        val tail = tapped.takeLast(typed.length)
+        if (tail.size != typed.length || tail.indices.any { tail[it].ch != typed[it].lowercaseChar() }) return
+        if (final.equals(typed, ignoreCase = true)) {
+            // Left alone: its letters hit their keys, if it is a word (a typo left in is not a label).
+            val s = (latest ?: computed)?.takeIf { it.typed == typed }
+            if (s?.typedIsKnown != true) return
+            for (t in tail) t.tap?.let { liveAdd(Label(it, it.hit, it.hitX, it.hitY, 0.5)) }
+            return
+        }
+        if (final.length != typed.length) return
+        val centres = keyboard?.letterCenters() ?: return
+        val labels = ArrayList<Label>()
+        var changed = 0
+        for (i in typed.indices) {
+            val t = tail[i].tap ?: continue
+            val meant = Text.fold(final[i].toString()).firstOrNull() ?: final[i].lowercaseChar()
+            if (meant == tail[i].ch) { labels += Label(t, t.hit, t.hitX, t.hitY, 0.5); continue }
+            val at = centres[meant] ?: return
+            if (farFromTap(t, at.x, at.y)) return
+            changed++; labels += Label(t, meant, at.x, at.y, 0.5)
+        }
+        // A word that is mostly different was not a slip of the finger: no labels from it.
+        if (changed in 1..2) liveHold = labels
     }
 
     /** Whether the word of [len] letters just typed follows other text in its sentence (so a capital on it is part of the word). */
@@ -800,7 +913,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (learningOn && w.length >= 2 && w.none { it.isDigit() }) {
             // The word is learned by the language it belongs to, which is not always the one of the keys.
             val target = Polyglot(cachedEngines().ifEmpty { listOfNotNull(engine) }).learnTarget(w, ctxWords)
-            if (target != null && !target.blocklist.contains(w)) target.user.learn(prevWord2, prevWord, w)
+            if (target != null && !target.blocklist.contains(w)) target.user.learn(prevWord2, prevWord ?: com.metrowin.keyboard.engine.NextWordSeed.START, w)
         }
         prevWord2 = prevWord; prevWord = w
     }
@@ -1509,39 +1622,57 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
         override fun readField(): Pair<String, Boolean> {
             val ic = currentInputConnection ?: return "" to false
-            val selected = ic.getSelectedText(0)?.toString().orEmpty()
+            // A selection of a whole document would cross the binder in one piece: the app answers with an error, or not for seconds.
+            val selected = runCatching { ic.getSelectedText(0)?.toString().orEmpty() }.getOrDefault("").take(Providers.MAX_CHARS)
             if (selected.isNotEmpty()) return selected to true
             val before = ic.getTextBeforeCursor(4000, 0)?.toString().orEmpty()
             val after = ic.getTextAfterCursor(4000, 0)?.toString().orEmpty()
             return (before + after) to false
         }
 
-        override fun readClipboard(): String? = app.clipboard.all().firstOrNull { !it.image }?.text
+        override fun readClipboard(): String? = app.clipboard.all().firstOrNull { !it.image }?.text?.take(Providers.MAX_CHARS)
+
+        /** Types [text] in slices: a long text sent to the app in one call can pass the size the system allows and be dropped, or stall the app. */
+        private fun commitSliced(ic: android.view.inputmethod.InputConnection, text: String) {
+            var i = 0
+            while (i < text.length) {
+                var end = minOf(i + 2000, text.length)
+                if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
+                ic.commitText(text.substring(i, end), 1)
+                i = end
+            }
+        }
 
         override fun replace(text: String, wasSelection: Boolean) {
             val ic = currentInputConnection ?: return
-            ic.beginBatchEdit()
-            if (!wasSelection) {
-                // The whole field was translated: replace all of it.
-                val before = ic.getTextBeforeCursor(4000, 0)?.length ?: 0
-                val after = ic.getTextAfterCursor(4000, 0)?.length ?: 0
-                ic.deleteSurroundingText(before, after)
+            runCatching {
+                ic.beginBatchEdit()
+                try {
+                    if (!wasSelection) {
+                        // The whole field was translated: replace all of it.
+                        val before = ic.getTextBeforeCursor(4000, 0)?.length ?: 0
+                        val after = ic.getTextAfterCursor(4000, 0)?.length ?: 0
+                        ic.deleteSurroundingText(before, after)
+                    }
+                    commitSliced(ic, text)
+                } finally { ic.endBatchEdit() }
             }
-            ic.commitText(text, 1)
-            ic.endBatchEdit()
             showPanel(Panel.NONE)
         }
 
         override fun insert(text: String) {
             val ic = currentInputConnection ?: return
-            val before = ic.getTextBeforeCursor(1, 0)
-            ic.commitText((if (!before.isNullOrEmpty() && !before.last().isWhitespace()) " " else "") + text, 1)
+            runCatching {
+                val before = ic.getTextBeforeCursor(1, 0)
+                ic.beginBatchEdit()
+                try { commitSliced(ic, (if (!before.isNullOrEmpty() && !before.last().isWhitespace()) " " else "") + text) } finally { ic.endBatchEdit() }
+            }
             showPanel(Panel.NONE)
         }
 
         override fun copy(text: String) {
-            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("translation", text))
-            Toast.makeText(this@MetroWinIME, R.string.tr_copied, Toast.LENGTH_SHORT).show()
+            val ok = runCatching { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("translation", text)) }.isSuccess
+            if (ok) Toast.makeText(this@MetroWinIME, R.string.tr_copied, Toast.LENGTH_SHORT).show()
         }
 
         override fun openSettings() {

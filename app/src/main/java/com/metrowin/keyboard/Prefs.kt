@@ -140,6 +140,9 @@ object K {
     const val PROPER_WORDS = "proper_words"
     const val TYPING_TESTS = "typing_tests"
     const val CALIB_LAST = "calibration_last"
+    const val CALIB_LIVE_ON = "calibration_live"        // keep calibrating while typing (see calibration/LiveCalibrator.kt)
+    const val CALIB_LIVE = "calibration_live_state"      // what that learned: numbers only, "" = nothing yet
+    const val CALIB_LIVE_LAND = "calibration_live_state_land"
 }
 
 /** Typed access to the settings, with the defaults in one place. */
@@ -178,6 +181,8 @@ class Prefs(context: Context) {
     val keyboardWidth get() = i(K.KEYBOARD_WIDTH, 100)
     val keyboardAlign get() = s(K.KEYBOARD_ALIGN, "center")
     fun calibBias(land: Boolean) = if (b(K.CALIB_ON, true)) Bias.decode(s(if (land) K.CALIB_BIAS_LAND else K.CALIB_BIAS, "")) else null
+    val calibOn get() = b(K.CALIB_ON, true)
+    val calibLive get() = b(K.CALIB_LIVE_ON, true)
     val calibSigma get() = i(K.CALIB_SIGMA, 40).coerceIn(15, 90) / 100f
     val smartCorrect get() = b(K.SMART_CORRECT, true)
     val emojiKey get() = b(K.EMOJI_KEY, true)

@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.metrowin.keyboard.calibration.Bias
 import com.metrowin.keyboard.calibration.Calibrator
+import com.metrowin.keyboard.calibration.HitAreas
 import com.metrowin.keyboard.engine.SwipePoint
 import com.metrowin.keyboard.layout.Key
 import com.metrowin.keyboard.layout.KeyType
@@ -61,6 +62,9 @@ interface KeyboardListener {
     /** Just before [onText] of a letter tapped on its key: how likely each key near the tap was the one meant (0..1), for the correction. */
     fun onTouch(likelihood: Map<Char, Float>) {}
 
+    /** Just before [onText] of a letter tapped on its key, when live calibration is on: the raw tap and the key it was resolved to. */
+    fun onTap(tap: com.metrowin.keyboard.calibration.LiveTap) {}
+
     /** SpaceTask: the finger held on the space bar slid to an item and let go on it. [id] is the item's id. */
     fun onSpaceTask(id: String) {}
 }
@@ -89,6 +93,7 @@ class KeyboardView(context: Context) : View(context) {
     private var widthPct = 100
     private var align = "center"
     private var bias: DoubleArray? = null
+    private var keyAdjust: Map<Char, FloatArray>? = null
     private var holdSymbolsEmoji = true
     private var taskItems: List<TaskItem> = emptyList()
     private var taskPointer: Pointer? = null
@@ -110,6 +115,7 @@ class KeyboardView(context: Context) : View(context) {
     private var contrast = false
     private var lastPreview = 0L
     private var wantTouch = true                 // the correction is on: the tap positions are worth working out
+    private var wantLive = false                 // live calibration is on: each letter tap is reported raw
 
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -192,6 +198,7 @@ class KeyboardView(context: Context) : View(context) {
     fun setSpaceLanguageSwitch(on: Boolean) { spaceSwitchesLanguage = on }
     /** Whether the keyboard should work out where each letter was tapped (only the correction uses it). */
     fun setWantTouch(on: Boolean) { wantTouch = on }
+    fun setWantLive(on: Boolean) { wantLive = on }
     /** Layout and touch options that are not part of the page: [split] halves, text size in percent, shortest touch in ms, preview on digits, high contrast. */
     fun setExtras(split: Boolean, textPercent: Int, minTouchMs: Int, previewDigits: Boolean, contrast: Boolean) {
         val relayout = this.split != split
@@ -202,6 +209,8 @@ class KeyboardView(context: Context) : View(context) {
     /** The touch correction learned by the calibration (see [Bias]); null for none. It changes only where touches land, never how the keys look. */
     fun setBias(c: DoubleArray?) { bias = c }
     fun setTouchSigma(sigma: Float) { touchSigma = sigma }
+    /** The learned touch area of each letter key ([HitAreas]); null for plain keys. */
+    fun setKeyAdjust(a: Map<Char, FloatArray>?) { keyAdjust = a }
     /** Holding the symbols key goes straight to the emoji, so the emoji key can be left out. */
     fun setHoldSymbolsEmoji(on: Boolean) { holdSymbolsEmoji = on }
     /** The places of the SpaceTask menu, opened by holding the space bar; none turns SpaceTask off. */
@@ -521,8 +530,24 @@ class KeyboardView(context: Context) : View(context) {
             if (d < bestD) { bestD = d; best = k }
         }
         // A touch far outside the keyboard is not a key press.
-        return if (bestD <= dp(14f) * dp(14f)) best else null
+        if (bestD > dp(14f) * dp(14f)) return null
+        return refine(best, x, y, keys)
     }
+
+    /** With learned touch areas (see [HitAreas]), a tap near the border of two letter keys goes to the one whose own area it is closer to. */
+    private fun refine(nominal: Key?, x: Float, y: Float, keys: List<Key>): Key? {
+        val adj = keyAdjust
+        if (adj == null || nominal == null || !isLetter(nominal)) return nominal
+        var best = nominal; var bestS = Float.MAX_VALUE
+        for (k in keys) {
+            if (!isLetter(k) || kotlin.math.abs(x - k.centerX) > 1.2f * k.width || kotlin.math.abs(y - k.centerY) > 1.2f * k.height) continue
+            val s = HitAreas.score(x, y, k.centerX, k.centerY, k.width, k.height, adj[k.label[0].lowercaseChar()])
+            if (s < bestS) { bestS = s; best = k }
+        }
+        return best
+    }
+
+    private fun isLetter(k: Key) = k.type == KeyType.CHAR && k.label.length == 1 && k.label[0].isLetter()
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -698,7 +723,11 @@ class KeyboardView(context: Context) : View(context) {
                     if (k != null) {
                         page?.let { Calibrator.current?.tap(p.downX, p.downY, it.keys, width, height, k, if (k.type == KeyType.CHAR) k.label else "") }
                         if (k.type == KeyType.CHAR) {
-                            if (k.label.length == 1 && k.label[0].isLetter()) if (wantTouch) listener?.onTouch(touchLikelihood(p.downX, p.downY))
+                            if (k.label.length == 1 && k.label[0].isLetter()) {
+                                if (wantTouch) listener?.onTouch(touchLikelihood(p.downX, p.downY))
+                                val ref = page?.keys?.firstOrNull { it.type == KeyType.CHAR }
+                                if (wantLive && ref != null && Calibrator.current == null) listener?.onTap(com.metrowin.keyboard.calibration.LiveTap(p.downX, p.downY, width, height, ref.width, ref.height, k.label[0].lowercaseChar(), k.centerX, k.centerY))
+                            }
                             listener?.onText(k, if (shift != 0) k.label.uppercase() else k.label)
                         }
                         else listener?.onFunction(k, false)

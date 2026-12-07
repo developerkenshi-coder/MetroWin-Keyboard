@@ -303,7 +303,7 @@ class SizeFragment : BaseFragment(R.xml.prefs_size, R.string.screen_size) {
         click("size_try") { startActivity(Intent(requireContext(), TestActivity::class.java)) }
         click("size_calibrate") { startActivity(Intent(requireContext(), CalibrationActivity::class.java)) }
         click("size_calibrate_reset") {
-            app.prefs.sp.edit().remove(K.CALIB_BIAS).remove(K.CALIB_BIAS_LAND).remove(K.CALIB_SIGMA).apply(); toast(R.string.calib_reset_done)
+            app.prefs.sp.edit().remove(K.CALIB_BIAS).remove(K.CALIB_BIAS_LAND).remove(K.CALIB_SIGMA).remove(K.CALIB_LIVE).remove(K.CALIB_LIVE_LAND).apply(); toast(R.string.calib_reset_done)
         }
     }
     override fun onStart() { super.onStart(); app.prefs.sp.registerOnSharedPreferenceChangeListener(listener) }
