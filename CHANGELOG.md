@@ -1,5 +1,9 @@
 # Changelog
 
+## 26.3.2S
+
+- **Fix:** the emoji panel no longer freezes the keyboard in WhatsApp and other busy apps. The list of emoji the phone can draw is built in the background and the panel never waits for it (the text emoticons show at once, the emoji appear as soon as the list is ready), and tapping an emoji no longer redraws the whole keyboard each time.
+
 ## 26.3S
 
 - **Editing panel:** undo and redo, select all, word or line, cut, copy and paste (also as plain text), arrows, move by word or line, change case, delete a word or a line, bring back what was deleted, jump to the next spelling error, Tab, Esc, Ctrl and Alt. A thin row of the same buttons can sit above the keys (*Settings → Typing*). Slide left on backspace to delete by words, slide up to delete the line; on the space bar a second finger selects while the cursor moves, and a long slide goes on by words.

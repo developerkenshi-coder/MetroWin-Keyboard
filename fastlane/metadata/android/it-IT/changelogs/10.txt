@@ -1,0 +1,2 @@
+Correzione: il pannello emoji non blocca più la tastiera in WhatsApp e in altre app.
+Un tocco su un'emoji non ridisegna più tutta la tastiera.

@@ -1,0 +1,2 @@
+Fix: the emoji panel no longer freezes the keyboard in WhatsApp and other apps.
+Emoji taps no longer redraw the whole keyboard.

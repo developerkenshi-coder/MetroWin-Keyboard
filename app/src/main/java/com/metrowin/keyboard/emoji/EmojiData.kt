@@ -32,11 +32,35 @@ object EmojiData {
         "(ᵔᴥᵔ)", "(◕‿◕✿)", "٩(◕‿◕)۶", "┏(＾0＾)┛", "(ʘ‿ʘ)", "(ಥ﹏ಥ)", "(T▽T)", "(；一_一)", "(￣▽￣)ゞ", "m(_ _)m",
     )
 
-    private var cache: Map<EmojiCategory, List<String>>? = null
+    @Volatile private var cache: Map<EmojiCategory, List<String>>? = null
+    private var building = false
+    private val waiting = ArrayList<() -> Unit>()
 
-    /** The categories that can be drawn on this phone; [recent] fills the first one. */
-    @Synchronized fun categories(context: Context, recent: List<String>, favorites: List<String> = emptyList(), custom: List<String> = emptyList()): Map<EmojiCategory, List<String>> {
-        val built = cache ?: build(context).also { cache = it }
+    /**
+     * Starts the build of the list in the background (once) and calls [onReady] from that thread when it is done, at once if it is.
+     * Checking every emoji against the font takes a while, so no caller ever waits for it: the keyboard's main thread must not block.
+     */
+    fun preload(context: Context, onReady: (() -> Unit)? = null) {
+        val app = context.applicationContext
+        synchronized(this) {
+            if (cache != null) { onReady?.invoke(); return }
+            onReady?.let { waiting += it }
+            if (building) return
+            building = true
+        }
+        Thread {
+            val built = runCatching { build(app) }.getOrElse { mapOf(EmojiCategory.CLASSIC to classic, EmojiCategory.KAOMOJI to kaomoji) }
+            val todo = synchronized(this) { cache = built; building = false; waiting.toList().also { waiting.clear() } }
+            todo.forEach { runCatching(it) }
+        }.apply { isDaemon = true; start() }
+    }
+
+    /** The categories that can be drawn on this phone; [recent] fills the first one. While the list is still being built only the text emoticons are there: [onReady] says when to ask again. */
+    fun categories(context: Context, recent: List<String>, favorites: List<String> = emptyList(), custom: List<String> = emptyList(), onReady: (() -> Unit)? = null): Map<EmojiCategory, List<String>> {
+        val built = cache ?: run {
+            preload(context, onReady)
+            mapOf(EmojiCategory.CLASSIC to classic, EmojiCategory.KAOMOJI to kaomoji)
+        }
         return LinkedHashMap<EmojiCategory, List<String>>().apply {
             put(EmojiCategory.FAVORITES, favorites)
             put(EmojiCategory.RECENT, recent)

@@ -172,7 +172,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var refreshPending = false
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == K.EMOJI_RECENT) return@OnSharedPreferenceChangeListener
+        // What an emoji tap writes (counts, recent, favourites, tones) changes nothing on screen: no full redraw for each tap.
+        if (key == K.EMOJI_RECENT || key == K.EMOJI_COUNTS || key == K.EMOJI_FAVORITES || key == "emoji_tones") return@OnSharedPreferenceChangeListener
         if (key == K.CUSTOM_BLOCKED) app.reloadEngines()
         scheduleRefresh()
     }
@@ -203,7 +204,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         // The dictionaries and the emoji list load now, in the background, so the first word typed and the first opening of the emoji do not wait for them.
         val ids = activeLayouts().map { it.id }
         pool.execute { ids.forEach { runCatching { app.engine(it) } } }
-        Thread { runCatching { EmojiData.categories(applicationContext, emptyList()) } }.apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+        EmojiData.preload(applicationContext)
     }
 
     override fun onDestroy() {
@@ -1368,6 +1369,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     private val emojiListener = object : EmojiPanel.Listener {
         override fun onEmoji(text: String) {
+            lastEdit = SystemClock.uptimeMillis()
             currentInputConnection?.commitText(tonePref(text), 1)
             rememberEmoji(text)
             lastSwipe = null
