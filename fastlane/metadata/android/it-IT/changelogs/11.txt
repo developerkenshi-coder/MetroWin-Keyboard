@@ -1,0 +1,1 @@
+Una nuova versione ora compare sulla barra dei suggerimenti all'apertura della tastiera (tocca per aggiornare).

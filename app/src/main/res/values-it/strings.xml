@@ -473,6 +473,7 @@
     <string name="update_permission">Consenti a questa app di installare app nella schermata che si è aperta, poi tocca di nuovo il pulsante.</string>
     <string name="update_privacy">Guarda solo github.com/%1$s. La richiesta non contiene nessun identificativo tuo o del telefono. Android controlla che la nuova versione sia firmata con la stessa chiave di questa prima di installarla.</string>
     <string name="update_tile_title">Aggiornamento disponibile</string>
+    <string name="update_notice">È disponibile la versione %1$s · tocca per aggiornare</string>
     <string name="update_tile_body">Versione %1$s. Tocca per vedere le novità.</string>
     <string name="tut_update_title">Aggiornamenti</string>
     <string name="tut_update_body">Ogni 12 ore la tastiera cerca una nuova versione nel suo repository su GitHub, e solo lì. Quando c\'è, in cima a Inizio compare un riquadro blu; Impostazioni → Aggiornamenti mostra le novità e la scarica e installa. Android la installa solo se è firmata con la stessa chiave di quella che hai. Puoi disattivare il controllo, o toccare Controlla ora.</string>

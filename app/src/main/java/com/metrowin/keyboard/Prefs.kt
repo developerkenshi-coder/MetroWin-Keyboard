@@ -38,6 +38,7 @@ object K {
     const val SPACE_TASK = "space_task"
     const val MULTI_LANG = "multi_language"
     const val UPDATE_AUTO = "update_auto"
+    const val UPDATE_NOTICED = "update_noticed"          // when the keyboard last showed the "new version" line on its bar, ms
     const val UPDATE_LAST = "update_last_check"          // time of the last look for an update, ms
     const val UPDATE_RELEASE = "update_release"          // the newer release the last look found, as JSON, "" = none
     const val NUMBER_ROW = "number_row"
@@ -193,6 +194,9 @@ class Prefs(context: Context) {
     var updateLast: Long
         get() = sp.getLong(K.UPDATE_LAST, 0L)
         set(v) { sp.edit().putLong(K.UPDATE_LAST, v).apply() }
+    var updateNoticed: Long
+        get() = sp.getLong(K.UPDATE_NOTICED, 0L)
+        set(v) { sp.edit().putLong(K.UPDATE_NOTICED, v).apply() }
     var updateRelease: String
         get() = s(K.UPDATE_RELEASE, "")
         set(v) { putString(K.UPDATE_RELEASE, v) }

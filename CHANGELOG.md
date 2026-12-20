@@ -1,5 +1,9 @@
 # Changelog
 
+## 26.3.3S
+
+- **Updates you can see:** the keyboard has no leave to post notifications, so a new version went unnoticed. Now, when the keyboard opens and a newer version is found, a line on the suggestion bar says so for a few seconds (at most once every 6 hours, never in password fields); a tap opens the app, where the update tile is at the top. If the 12-hour check is overdue, the keyboard looks for the update itself when it opens.
+
 ## 26.3.2S
 
 - **Fix:** the emoji panel no longer freezes the keyboard in WhatsApp and other busy apps. The list of emoji the phone can draw is built in the background and the panel never waits for it (the text emoticons show at once, the emoji appear as soon as the list is ready), and tapping an emoji no longer redraws the whole keyboard each time.

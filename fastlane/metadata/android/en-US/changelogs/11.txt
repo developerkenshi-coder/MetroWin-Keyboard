@@ -1,0 +1,1 @@
+A new version is now shown on the suggestion bar when the keyboard opens (tap to update).

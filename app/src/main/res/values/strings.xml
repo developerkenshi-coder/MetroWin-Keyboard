@@ -473,6 +473,7 @@
     <string name="update_permission">Allow this app to install apps in the screen that opened, then tap the button again.</string>
     <string name="update_privacy">Looks only at github.com/%1$s. The request carries no identifier of you or your phone. Android checks that the new version is signed with the same key as this one before it installs it.</string>
     <string name="update_tile_title">Update available</string>
+    <string name="update_notice">Version %1$s is available · tap to update</string>
     <string name="update_tile_body">Version %1$s. Tap to see what is new.</string>
     <string name="tut_update_title">Updates</string>
     <string name="tut_update_body">Every 12 hours the keyboard looks in its own repository on GitHub, and only there, for a new version. When there is one, a blue tile appears at the top of Start; Settings → Updates shows what is new and downloads and installs it. Android only installs it if it is signed with the same key as the one you have. You can switch the check off, or press Check now.</string>

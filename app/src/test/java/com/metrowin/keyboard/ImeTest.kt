@@ -53,7 +53,8 @@ class ImeTest {
 
     @Before fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        app.prefs.sp.edit().clear().putString(K.LANGUAGES, "it,en").putString(K.CURRENT_LANGUAGE, "it").commit()
+        // A fresh "last update check" keeps the keyboard from looking on the network in a test.
+        app.prefs.sp.edit().clear().putString(K.LANGUAGES, "it,en").putString(K.CURRENT_LANGUAGE, "it").putLong(K.UPDATE_LAST, System.currentTimeMillis()).commit()
         ime = Robolectric.buildService(TestIME::class.java).create().get()
         ime.worker = java.util.concurrent.Executor { it.run() }
         ime.onCreateInputView()
@@ -106,6 +107,17 @@ class ImeTest {
     }
 
     private fun slotTexts() = ime.suggestionBar!!.slotsForTest().filterNotNull().map { it.text }
+
+    @Test fun aNewVersionIsShownOnTheBarOnceAndTypingClearsIt() {
+        val r = com.metrowin.keyboard.update.Release("v99.0S", "99.0S", "2026-12-20", "", "${com.metrowin.keyboard.update.Repo.DOWNLOADS}v99.0S/MetroWinKeyboard-99.0S.apk", "MetroWinKeyboard-99.0S.apk", 1L, null)
+        app.prefs.updateRelease = r.toJson(); app.prefs.updateLast = System.currentTimeMillis(); app.prefs.updateNoticed = 0L
+        start()
+        assertTrue(ime.suggestionBar!!.statusForTest()!!.contains("99.0S"))
+        type("a")
+        assertNull(ime.suggestionBar!!.statusForTest())
+        start() // shown at most once in six hours
+        assertNull(ime.suggestionBar!!.statusForTest())
+    }
 
     @Test fun colonAndAWordOffersEmoji() {
         type("ciao :cane")

@@ -74,6 +74,7 @@ class SuggestionBar(context: Context) : View(context) {
     fun setColors(c: KeyboardColors) { if (colors == c) return; colors = c; invalidate() }
     fun setSlots(s: List<Slot?>) { if (s != slots) scroll = 0f; slots = s; if (!toolsOpen) invalidate() }
     internal fun slotsForTest() = slots
+    internal fun statusForTest() = status
     fun setStatus(text: String?) { status = text; invalidate() }
     fun setVoiceActive(on: Boolean) { voiceActive = on; invalidate() }
     fun setQuickTool(t: Tool) { if (quick != t) { quick = t; invalidate() } }

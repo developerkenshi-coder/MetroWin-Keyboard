@@ -173,7 +173,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         // What an emoji tap writes (counts, recent, favourites, tones) changes nothing on screen: no full redraw for each tap.
-        if (key == K.EMOJI_RECENT || key == K.EMOJI_COUNTS || key == K.EMOJI_FAVORITES || key == "emoji_tones") return@OnSharedPreferenceChangeListener
+        if (key == K.EMOJI_RECENT || key == K.EMOJI_COUNTS || key == K.EMOJI_FAVORITES || key == "emoji_tones" ||
+            key == K.UPDATE_LAST || key == K.UPDATE_RELEASE || key == K.UPDATE_NOTICED) return@OnSharedPreferenceChangeListener
         if (key == K.CUSTOM_BLOCKED) app.reloadEngines()
         scheduleRefresh()
     }
@@ -275,6 +276,31 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         updateShiftFromCursor()
         updateSuggestions()
         captureClip(copied = false)
+        offerUpdate()
+    }
+
+    private var updateNotice = false
+
+    /**
+     * A new version is found by the check every 12 hours (or here, when it is overdue) and the keyboard has no leave to post notifications:
+     * so when it opens, a line on the bar says so for a few seconds, at most once every 6 hours; a tap opens the app (the update tile is at the top).
+     */
+    private fun offerUpdate() {
+        if (field == Field.PASSWORD || panel != Panel.NONE) return
+        val now = System.currentTimeMillis()
+        if (prefs.updateAuto && now - prefs.updateLast > com.metrowin.keyboard.update.Updates.EVERY_MS) pool.execute { runCatching { com.metrowin.keyboard.update.Updates.check(applicationContext) } }
+        val r = com.metrowin.keyboard.update.Updates.pending(this) ?: return
+        if (now - prefs.updateNoticed < 6L * 60 * 60 * 1000) return
+        prefs.updateNoticed = now
+        updateNotice = true
+        bar?.setStatus(getString(R.string.update_notice, r.version))
+        main.postDelayed({ clearUpdateNotice() }, 6000)
+    }
+
+    private fun clearUpdateNotice() {
+        if (!updateNotice) return
+        updateNotice = false
+        if (!gifSearching && !emojiSearching && !voice.isActive) bar?.setStatus(null)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -615,6 +641,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     private fun typeTextNow(text: String) {
         lastEdit = SystemClock.uptimeMillis()
+        clearUpdateNotice()
         // Another key after an automatic correction: the user did not take it back, so its letters are labelled for live calibration.
         commitLiveHold()
         if (gifSearching) { typeIntoGifSearch(text); return }
@@ -659,6 +686,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     private fun space() {
         lastEdit = SystemClock.uptimeMillis()
+        clearUpdateNotice()
         if (gifSearching) { typeIntoGifSearch(" "); return }
         if (emojiSearching) { typeIntoEmojiSearch(" "); return }
         if (mini != null) { miniType(" "); return }
@@ -1829,6 +1857,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     /** The status text was tapped while listening: dictate in the next of the active languages. */
     override fun onStatusTap() {
+        if (updateNotice) { clearUpdateNotice(); startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return }
         if (!voice.isActive) return
         val tags = activeLayouts().map { it.locale.toLanguageTag() }.distinct()
         if (tags.size < 2) return
