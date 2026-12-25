@@ -1,20 +1,36 @@
-<h1 align="center">MetroWin Keyboard</h1>
+<p align="center"><img src="docs/banner-wide.png" width="100%" alt="MetroWin Keyboard"></p>
 
 <p align="center">
-  <b>The Windows Phone keyboard, on Android.</b><br>
-  Flat Metro keys, big light type, swipe typing, translation, GIFs, clipboard history, voice typing.<br>
-  Free software. No ads, no analytics, no trackers: what you type stays on your phone.
+  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/developerkenshi-coder/MetroWin-Keyboard?label=release&color=1ba1e2&style=flat-square"></a>
+  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/developerkenshi-coder/MetroWin-Keyboard/total?color=1ba1e2&style=flat-square"></a>
+  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/developerkenshi-coder/MetroWin-Keyboard?color=1ba1e2&style=flat-square"></a>
+  <a href="LICENSE"><img alt="License GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-1ba1e2?style=flat-square"></a>
+  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-1ba1e2?style=flat-square">
+  <img alt="17 layouts" src="https://img.shields.io/badge/layouts-17-1ba1e2?style=flat-square">
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-1ba1e2"></a>
-  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/developerkenshi-coder/MetroWin-Keyboard?label=release&color=1ba1e2"></a>
-  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-1ba1e2">
-  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/developerkenshi-coder/MetroWin-Keyboard/total?color=1ba1e2"></a>
-  <img alt="Languages: 17" src="https://img.shields.io/badge/layouts-17-1ba1e2">
+  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases/latest"><img alt="Download APK" src="https://img.shields.io/badge/%E2%AC%87-Download%20APK-1ba1e2?style=for-the-badge"></a>
 </p>
 
 <p align="center"><b>English</b> · <a href="README.it.md">Italiano</a></p>
+
+<p align="center"><a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#privacy-and-permissions">Privacy</a> · <a href="#metrowin-launcher">Launcher</a> · <a href="#build-from-source">Build</a> · <a href="#contributing">Contribute</a></p>
+
+<p align="center">Free software. No ads, no analytics, no trackers: what you type stays on your phone.</p>
+
+<table>
+<tr>
+<td width="33%" valign="top"><h3>Learns your fingers</h3>A short calibration corrects your touches without moving the keys.</td>
+<td width="33%" valign="top"><h3>Two languages at once</h3>Up to four active languages, no switching.</td>
+<td width="33%" valign="top"><h3>SpaceTask</h3>Hold the space bar, slide to a tool, let go.</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><h3>Translate and GIF</h3>40 languages, and GIFs from the source you choose.</td>
+<td width="33%" valign="top"><h3>Private by design</h3>Learning stays on the phone, never in password fields.</td>
+<td width="33%" valign="top"><h3>Windows Phone looks</h3>Classic, Glass and Droid, 20 colours, your photo behind the keys.</td>
+</tr>
+</table>
 
 <p align="center"><img src="docs/screenshots/looks.png" width="92%" alt="Classic, Modern Glass and Modern Droid"></p>
 
@@ -26,10 +42,6 @@
   <img src="docs/screenshots/settings.png" width="19%" alt="Settings">
 </p>
 
-Made to work together with [MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher): same three looks, same 20 colours, and it keeps out of the way in the launcher's search box. It works fine with any other launcher too.
-
-> **Looking for the matching launcher?** MetroWin Keyboard is made to live next to **[MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher)**, a free, open source Windows Phone style home screen for Android: live tiles, the pivot settings, the same colours. Install both and your phone looks and types like one system.
-
 ## Install
 
 1. Download the APK from the [latest release](../../releases/latest) and open it (allow your browser or file manager to install unknown apps).
@@ -40,7 +52,7 @@ Android 8.0 (API 26) or newer.
 
 ## Features
 
-**Typing**
+### ⌨️ Typing
 - Swipe typing, hold a key for accents, digits and symbols (hold time in ms, 200 by default), double space for a full stop, automatic capitals, slide on the space bar to move the cursor.
 - **Two languages at once**: correction and prediction work in every active language together (up to four), so you can mix Italian and English without switching. It follows the words you just wrote, the one before and, when you type in the middle of a text, the one after; each word is learned by the language it belongs to.
 - **Symbols like Gboard**: three pages (numbers and common signs; maths, currencies and marks; quotes, fractions and the rest), with the currency of your language where the dollar is (€, £, zł, Kč, kr, lei, ₺, ₽, ₴, ₪). Hold the symbols key to open the emoji instead, and the emoji key can be removed to lengthen the space bar.
@@ -48,26 +60,42 @@ Android 8.0 (API 26) or newer.
 - Correction that **Backspace undoes** and learns from (smart: it weighs where your finger landed, the words around it and what you undid before; it offers a missing space), accent fixing, completion, next-word and phrase prediction, offensive words blocked (plus your own list).
 - Learns from you, **on the phone only**; never in password fields; exportable and erasable.
 
-**Tools**, one tap from the bar. **SpaceTask**: hold the space bar and the tools rise out of it with an animation; slide to one without lifting the finger and let go. (With SpaceTask off, the three dots open the toolbox.) A **quick button** goes straight to the clipboard (or any tool you choose), with a dot when something new was copied.
+### 🧰 Tools
+
+One tap from the bar. **SpaceTask**: hold the space bar and the tools rise out of it with an animation; slide to one without lifting the finger and let go. (With SpaceTask off, the three dots open the toolbox.) A **quick button** goes straight to the clipboard (or any tool you choose), with a dot when something new was copied.
 - **Clipboard** history with a limit you choose, pinned items and **pictures**.
 - **Translate** the field, or what you just copied (handy for messages you received), between 40 languages. Google by default; Google Cloud, DeepL, LibreTranslate or MyMemory can be chosen.
 - **GIF** from a source you choose: GIPHY, Tenor, Klipy or Imgur (your own free key; a button opens the page to get it), a folder on the phone, or any JSON service you describe, with a content level from G to R.
 - **Emoji** and **classic emoticons** (`:-)`, kaomoji), with skin tones.
 - **Voice typing**, also continuous transcription, optionally on-device only.
 
-**Calibration**: no other keyboard does this. Type a few sentences and the keyboard learns where *your* fingers land (the offset, the curve of your thumb, how far your taps spread), corrects your touches without moving the keys, makes them taller or the gaps smaller if you still miss, and puts each fix to work between one sentence and the next so you see it improve. Accented letters are part of the test. Nothing is kept until you apply it.
+### 🎯 Calibration
 
-**Smart correction**: a small model that runs on the phone fixes typos from where your finger landed, how likely each slip is on the keyboard, how common the word is, the word before it and the corrections you undid. Two equally likely fixes are shown, not applied. A missing space is offered.
+Type a few sentences and the keyboard learns where *your* fingers land (the offset, the curve of your thumb, how far your taps spread), corrects your touches without moving the keys, makes them taller or the gaps smaller if you still miss, and puts each fix to work between one sentence and the next so you see it improve. Accented letters are part of the test. Nothing is kept until you apply it.
 
-**Backup**: one file with everything the app keeps (settings, learned words, dictionaries, clipboard); restore it on another phone or after reinstalling with another signature.
+### ✨ Smart correction
 
-**Languages**: 17 layouts included (English, Italiano, Español, Français, Deutsch, Português, Nederlands, Polski, Türkçe, Русский, Українська, Ελληνικά, Čeština, Svenska, Română, العربية, עברית). Any other layout is a small text file ([docs/LAYOUTS.md](docs/LAYOUTS.md)); any dictionary can be imported (word lists, frequency lists, Hunspell `.dic`). Only small starter word lists are bundled (en, it, es, fr, de, pt), so import a full dictionary for the best predictions.
+A small model that runs on the phone fixes typos from where your finger landed, how likely each slip is on the keyboard, how common the word is, the word before it and the corrections you undid. Two equally likely fixes are shown, not applied. A missing space is offered.
 
-**Looks**: *Classic* (flat Windows Phone), *Modern Glass*, *Modern Droid* (Material You colours on Android 12+), dark / light / system, 20 Windows Phone colours or your own, pure black, a photo behind the keys (its colour becomes the accent), and, optionally, a keyboard that follows the colour of the app under it.
+### 💾 Backup
 
-**Size**: a live preview, key height (portrait and landscape), keyboard width with left / centre / right position, key spacing, number row on or off, and an automatic calibration that learns from a few typed sentences where your fingers land.
+One file with everything the app keeps (settings, learned words, dictionaries, clipboard); restore it on another phone or after reinstalling with another signature.
 
-**Feedback**: a Windows Phone style click (synthesised, nothing of Microsoft's inside), Android's sound or your own file; vibration with adjustable strength.
+### 🌍 Languages
+
+17 layouts included (English, Italiano, Español, Français, Deutsch, Português, Nederlands, Polski, Türkçe, Русский, Українська, Ελληνικά, Čeština, Svenska, Română, العربية, עברית). Any other layout is a small text file ([docs/LAYOUTS.md](docs/LAYOUTS.md)); any dictionary can be imported (word lists, frequency lists, Hunspell `.dic`). Only small starter word lists are bundled (en, it, es, fr, de, pt), so import a full dictionary for the best predictions.
+
+### 🎨 Looks
+
+*Classic* (flat Windows Phone), *Modern Glass*, *Modern Droid* (Material You colours on Android 12+), dark / light / system, 20 Windows Phone colours or your own, pure black, a photo behind the keys (its colour becomes the accent), and, optionally, a keyboard that follows the colour of the app under it.
+
+### 📐 Size
+
+A live preview, key height (portrait and landscape), keyboard width with left / centre / right position, key spacing, number row on or off, and an automatic calibration that learns from a few typed sentences where your fingers land.
+
+### 🔊 Feedback
+
+A Windows Phone style click (synthesised, nothing of Microsoft's inside), Android's sound or your own file; vibration with adjustable strength.
 
 ## Privacy and permissions
 

@@ -1,15 +1,36 @@
-<h1 align="center">MetroWin Keyboard</h1>
+<p align="center"><img src="docs/banner-wide.png" width="100%" alt="MetroWin Keyboard"></p>
 
 <p align="center">
-  <b>La tastiera di Windows Phone su Android.</b><br>
-  Tasti Metro piatti, caratteri grandi e leggeri, scrittura a scorrimento, traduzione, GIF, appunti, digitazione vocale.<br>
-  Software libero. Nessuna pubblicità, nessuna analisi, nessun tracker: ciò che scrivi resta sul tuo telefono.
+  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/developerkenshi-coder/MetroWin-Keyboard?label=release&color=1ba1e2&style=flat-square"></a>
+  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases"><img alt="Download" src="https://img.shields.io/github/downloads/developerkenshi-coder/MetroWin-Keyboard/total?color=1ba1e2&style=flat-square"></a>
+  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/developerkenshi-coder/MetroWin-Keyboard?color=1ba1e2&style=flat-square"></a>
+  <a href="LICENSE"><img alt="License GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-1ba1e2?style=flat-square"></a>
+  <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-1ba1e2?style=flat-square">
+  <img alt="17 layouts" src="https://img.shields.io/badge/layouts-17-1ba1e2?style=flat-square">
 </p>
 
-<p align="center"><a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases/latest"><img alt="Ultima release" src="https://img.shields.io/github/v/release/developerkenshi-coder/MetroWin-Keyboard?label=release&color=1ba1e2"></a>
-  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases"><img alt="Download" src="https://img.shields.io/github/downloads/developerkenshi-coder/MetroWin-Keyboard/total?color=1ba1e2"></a></p>
+<p align="center">
+  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases/latest"><img alt="Scarica APK" src="https://img.shields.io/badge/%E2%AC%87-Scarica%20APK-1ba1e2?style=for-the-badge"></a>
+</p>
 
 <p align="center"><a href="README.md">English</a> · <b>Italiano</b></p>
+
+<p align="center"><a href="#installazione">Installazione</a> · <a href="#funzioni">Funzioni</a> · <a href="#privacy-e-permessi">Privacy</a> · <a href="#metrowin-launcher-e-altri-progetti">Launcher</a> · <a href="#compilare">Compilare</a> · <a href="#contribuire">Contribuire</a></p>
+
+<p align="center">Software libero. Nessuna pubblicità, nessuna analisi, nessun tracker: ciò che scrivi resta sul tuo telefono.</p>
+
+<table>
+<tr>
+<td width="33%" valign="top"><h3>Impara le tue dita</h3>Una breve calibrazione corregge i tocchi senza spostare i tasti.</td>
+<td width="33%" valign="top"><h3>Due lingue insieme</h3>Fino a quattro lingue attive, senza cambiare.</td>
+<td width="33%" valign="top"><h3>SpaceTask</h3>Tieni la barra spaziatrice, scorri su uno strumento, rilascia.</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><h3>Traduzione e GIF</h3>40 lingue, e GIF dalla fonte che scegli.</td>
+<td width="33%" valign="top"><h3>Privata di natura</h3>Ciò che impara resta sul telefono, mai dai campi password.</td>
+<td width="33%" valign="top"><h3>Aspetto Windows Phone</h3>Classic, Glass e Droid, 20 colori, la tua foto dietro i tasti.</td>
+</tr>
+</table>
 
 <p align="center"><img src="docs/screenshots/looks.png" width="92%" alt="Classic, Modern Glass e Modern Droid"></p>
 
@@ -21,10 +42,6 @@
   <img src="docs/screenshots/settings.png" width="19%" alt="Impostazioni">
 </p>
 
-Pensata per funzionare insieme a [MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher): stessi tre aspetti, stessi 20 colori, e non intralcia nella casella di ricerca del launcher. Funziona bene anche con qualsiasi altro launcher.
-
-> **Cerchi il launcher abbinato?** MetroWin Keyboard nasce per stare accanto a **[MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher)**, una schermata Home in stile Windows Phone per Android, libera e open source: tile animate, impostazioni a pivot, gli stessi colori. Installali entrambi e il telefono avrà l'aspetto e la tastiera di un unico sistema.
-
 ## Installazione
 
 1. Scarica l'APK dall'[ultima release](../../releases/latest) e aprilo (consenti al browser o al gestore file di installare app sconosciute).
@@ -35,7 +52,7 @@ Android 8.0 (API 26) o successivo.
 
 ## Funzioni
 
-**Scrittura**
+### ⌨️ Scrittura
 - Scrittura a scorrimento, tocco prolungato per accenti, cifre e simboli (durata in ms, 200 di default), doppio spazio per il punto, maiuscole automatiche, scorrimento sulla barra spaziatrice per muovere il cursore.
 - **Due lingue insieme**: correzione e previsione funzionano in tutte le lingue attive insieme (fino a quattro), così puoi mescolare italiano e inglese senza cambiare. Segue le parole appena scritte, quella prima e, se scrivi in mezzo a un testo, quella dopo; ogni parola viene imparata dalla lingua a cui appartiene.
 - **Simboli come Gboard**: tre pagine (numeri e segni comuni; matematica, valute e segni; virgolette, frazioni e il resto), con la valuta della tua lingua al posto del dollaro (€, £, zł, Kč, kr, lei, ₺, ₽, ₴, ₪). Tenendo premuto il tasto dei simboli si aprono le emoji, e il tasto emoji si può togliere per allungare la barra spaziatrice.
@@ -43,26 +60,42 @@ Android 8.0 (API 26) o successivo.
 - Correzione che **Backspace annulla** e da cui impara (intelligente: pesa dove è caduto il dito, le parole intorno e ciò che hai annullato; propone lo spazio mancante), accenti, completamento, previsione della parola successiva e della frase, parole offensive bloccate (più la tua lista).
 - Impara da te, **solo sul telefono**; mai nei campi password; esportabile e cancellabile.
 
-**Strumenti**, a un tocco dalla barra. **SpaceTask**: tieni premuta la barra spaziatrice e gli strumenti salgono con un'animazione; scorri su uno senza staccare il dito e rilascia. (Con SpaceTask spento, i tre puntini aprono la cassetta degli strumenti.) Il **tasto rapido** porta dritto agli appunti (o a qualsiasi strumento scelto), con un puntino quando hai copiato qualcosa.
+### 🧰 Strumenti
+
+A un tocco dalla barra. **SpaceTask**: tieni premuta la barra spaziatrice e gli strumenti salgono con un'animazione; scorri su uno senza staccare il dito e rilascia. (Con SpaceTask spento, i tre puntini aprono la cassetta degli strumenti.) Il **tasto rapido** porta dritto agli appunti (o a qualsiasi strumento scelto), con un puntino quando hai copiato qualcosa.
 - **Appunti** con limite a scelta, elementi fissati e **immagini**.
 - **Traduci** il campo, o ciò che hai appena copiato (utile per i messaggi ricevuti), tra 40 lingue. Di default Google; si possono scegliere Google Cloud, DeepL, LibreTranslate o MyMemory.
 - **GIF** da una fonte a scelta: GIPHY, Tenor, Klipy o Imgur (con una tua chiave gratuita; un pulsante apre la pagina dove prenderla), una cartella del telefono o un servizio JSON che descrivi tu, con un livello dei contenuti da G a R.
 - **Emoji** ed **emoticon classiche** (`:-)`, kaomoji), con i toni della pelle.
 - **Digitazione vocale**, anche trascrizione continua, volendo solo sul telefono.
 
-**Calibrazione**: nessun'altra tastiera lo fa. Scrivi qualche frase e la tastiera impara dove cadono *le tue* dita (lo scarto, la curva del pollice, quanto si disperdono i tocchi), corregge i tocchi senza spostare i tasti, li ingrandisce o riduce gli spazi se sbagli ancora, e mette ogni correzione in funzione tra una frase e l'altra, così la vedi migliorare. Anche le lettere accentate fanno parte del test. Niente resta finché non applichi.
+### 🎯 Calibrazione
 
-**Correzione intelligente**: un piccolo modello che gira sul telefono corregge i refusi da dove è caduto il dito, da quanto è probabile ogni scivolone sulla tastiera, da quanto è comune la parola, dalla parola precedente e dalle correzioni annullate. Due correzioni ugualmente probabili vengono mostrate, non applicate. Propone anche lo spazio mancante.
+Scrivi qualche frase e la tastiera impara dove cadono *le tue* dita (lo scarto, la curva del pollice, quanto si disperdono i tocchi), corregge i tocchi senza spostare i tasti, li ingrandisce o riduce gli spazi se sbagli ancora, e mette ogni correzione in funzione tra una frase e l'altra, così la vedi migliorare. Anche le lettere accentate fanno parte del test. Niente resta finché non applichi.
 
-**Backup**: un solo file con tutto ciò che l'app conserva (impostazioni, parole apprese, dizionari, appunti); ripristinalo su un altro telefono o dopo aver reinstallato con un'altra firma.
+### ✨ Correzione intelligente
 
-**Lingue**: 17 layout inclusi (English, Italiano, Español, Français, Deutsch, Português, Nederlands, Polski, Türkçe, Русский, Українська, Ελληνικά, Čeština, Svenska, Română, العربية, עברית). Qualsiasi altro layout è un piccolo file di testo ([docs/LAYOUTS.md](docs/LAYOUTS.md)); si può importare qualsiasi dizionario (liste di parole, di frequenza, Hunspell `.dic`). Sono incluse solo piccole liste di partenza (en, it, es, fr, de, pt): importa un dizionario completo per le previsioni migliori.
+Un piccolo modello che gira sul telefono corregge i refusi da dove è caduto il dito, da quanto è probabile ogni scivolone sulla tastiera, da quanto è comune la parola, dalla parola precedente e dalle correzioni annullate. Due correzioni ugualmente probabili vengono mostrate, non applicate. Propone anche lo spazio mancante.
 
-**Aspetto**: *Classic* (Windows Phone piatto), *Modern Glass*, *Modern Droid* (colori Material You da Android 12), scuro / chiaro / sistema, 20 colori di Windows Phone o uno tuo, nero puro, una foto dietro i tasti (il suo colore diventa l'accento) e, volendo, una tastiera che segue il colore dell'app sotto.
+### 💾 Backup
 
-**Dimensioni**: anteprima dal vivo, altezza dei tasti (verticale e orizzontale), larghezza della tastiera con posizione sinistra / centro / destra, spazio tra i tasti, riga dei numeri e una calibrazione automatica che impara da qualche frase scritta dove cadono le tue dita.
+Un solo file con tutto ciò che l'app conserva (impostazioni, parole apprese, dizionari, appunti); ripristinalo su un altro telefono o dopo aver reinstallato con un'altra firma.
 
-**Feedback**: click in stile Windows Phone (sintetizzato, niente di Microsoft), suono di Android o un tuo file; vibrazione con intensità regolabile.
+### 🌍 Lingue
+
+17 layout inclusi (English, Italiano, Español, Français, Deutsch, Português, Nederlands, Polski, Türkçe, Русский, Українська, Ελληνικά, Čeština, Svenska, Română, العربية, עברית). Qualsiasi altro layout è un piccolo file di testo ([docs/LAYOUTS.md](docs/LAYOUTS.md)); si può importare qualsiasi dizionario (liste di parole, di frequenza, Hunspell `.dic`). Sono incluse solo piccole liste di partenza (en, it, es, fr, de, pt): importa un dizionario completo per le previsioni migliori.
+
+### 🎨 Aspetto
+
+*Classic* (Windows Phone piatto), *Modern Glass*, *Modern Droid* (colori Material You da Android 12), scuro / chiaro / sistema, 20 colori di Windows Phone o uno tuo, nero puro, una foto dietro i tasti (il suo colore diventa l'accento) e, volendo, una tastiera che segue il colore dell'app sotto.
+
+### 📐 Dimensioni
+
+Anteprima dal vivo, altezza dei tasti (verticale e orizzontale), larghezza della tastiera con posizione sinistra / centro / destra, spazio tra i tasti, riga dei numeri e una calibrazione automatica che impara da qualche frase scritta dove cadono le tue dita.
+
+### 🔊 Feedback
+
+Click in stile Windows Phone (sintetizzato, niente di Microsoft), suono di Android o un tuo file; vibrazione con intensità regolabile.
 
 ## Privacy e permessi
 
