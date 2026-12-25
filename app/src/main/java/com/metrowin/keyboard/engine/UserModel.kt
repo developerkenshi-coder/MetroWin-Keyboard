@@ -24,6 +24,9 @@ class UserModel(private val maxWords: Int = 20_000, private val maxPairs: Int = 
     @Volatile var dirty = false
         private set
 
+    /** A word was forgotten since the last save: the older copies on disk still hold it and have to go. */
+    @Volatile var forgot = false
+
     @Synchronized fun count(word: String): Int = unigrams[word] ?: 0
 
     /** The user took back the automatic correction of [typed] to [fix]: it is not made again. */
@@ -95,6 +98,7 @@ class UserModel(private val maxWords: Int = 20_000, private val maxPairs: Int = 
 
     /** Forgets one word (the user rejected it). */
     @Synchronized fun forget(word: String) {
+        forgot = true
         seenAt.remove(word)
         if (unigrams.remove(word) != null) dirty = true
         bigrams.remove(word)?.let { pairCount -= it.size }

@@ -19,6 +19,12 @@ class AppRules(private val prefs: Prefs) {
         const val TR_TGT = "trTgt"
     }
 
+    /** Typing is private in [pkg]: the app has the rule, or it is a bank or payment app and the user leaves those private. */
+    fun isPrivate(pkg: String?) = bool(pkg, PRIVATE) || (prefs.privateBanks && pkg != null && money.containsMatchIn(pkg))
+
+    // shortcut: by package name; a bank that does not say what it is in it needs the per-app rule of the Edit panel.
+    private val money = Regex("bank|banc[ao]|intesa|unicredit|posteitaliane|postepay|fineco|revolut|paypal|satispay|nexi|\\bn26\\b|bper|sella|hype|widiba|credem|\\bbnl\\b|mediolanum|webank|illimity|transferwise", RegexOption.IGNORE_CASE)
+
     private fun all() = runCatching { JSONObject(prefs.appRules) }.getOrDefault(JSONObject())
 
     fun bool(pkg: String?, key: String): Boolean = pkg != null && all().optJSONObject(pkg)?.optBoolean(key, false) == true

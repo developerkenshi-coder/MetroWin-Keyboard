@@ -108,7 +108,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     /** A mistake in one piece of background work loses that answer only, not the whole keyboard. */
     internal fun guarded(inner: java.util.concurrent.Executor) = java.util.concurrent.Executor { task ->
-        inner.execute { try { task.run() } catch (e: Exception) { Log.w(TAG, "background work failed", e) } }
+        inner.execute { try { task.run() } catch (e: Exception) { Log.w(TAG, "background work failed", e); com.metrowin.keyboard.ErrorLog.add(applicationContext, e) } }
     }
     private val prefs get() = app.prefs
 
@@ -277,7 +277,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         super.onStartInputView(info, restarting)
         classify(info)
         AdaptiveColor.keyboardShown = true
-        stickyCtrl = false; stickyAlt = false
+        stickyCtrl = false; stickyAlt = false; translationUndo = null
         // Also ends a GIF search, which puts its panel back with the others.
         showPanel(Panel.NONE)
         page = if (field == Field.NUMBER || field == Field.PHONE) Page.NUMBERS else Page.LETTERS
@@ -289,6 +289,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         captureClip(copied = false)
         offerUpdate()
     }
+
+    /** What the last "Replace" of the translation took away and what it put: the bar offers to swap them back. */
+    private var translationUndo: Pair<String, String>? = null
 
     private var updateNotice = false
     private var updateTried = 0L
@@ -398,7 +401,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     /** Incognito, or an app set to private typing: nothing is learned, kept in the clipboard history or counted. */
-    private fun privateNow() = prefs.incognito || app.rules.bool(pkg, AppRules.PRIVATE)
+    private fun privateNow() = prefs.incognito || app.rules.isPrivate(pkg)
 
     private fun autocorrectOn() = prefs.autocorrect && !app.rules.bool(pkg, AppRules.NO_AUTOCORRECT)
 
@@ -517,7 +520,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                 Page.NUMBERS -> KeyboardBuilder.numbers(field == Field.PHONE)
             })
         }
-        kb.setLanguageName(layout.name)
+        kb.setLanguageName(if (privateNow()) layout.name + " · " + getString(R.string.incognito_short) else layout.name)
         kb.setSpaceLanguageSwitch(several && !prefs.languageKey)
         kb.setShift(shift)
         val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
@@ -674,7 +677,18 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             stickyCtrl = false; stickyAlt = false; editPanel?.refresh()
             return
         }
-        lastCorrection = null
+        lastCorrection = null; translationUndo = null
+        // A bracket or a quote typed over a selection goes around it instead of replacing it.
+        CLOSERS[text]?.let { close ->
+            val selected = ic.getSelectedText(0)
+            if (!selected.isNullOrEmpty()) {
+                // A word still being composed would take the text instead of the selection: it is closed where it is.
+                composing.setLength(0); latest = null; ic.finishComposingText()
+                ic.commitText(text + selected + close, 1)
+                autoSpace = false; refreshContext(); updateSuggestions()
+                return
+            }
+        }
         val layout = currentLayout()
         val isWord = predictionOn && page == Page.LETTERS &&
             (text.all { Text.isWordChar(it) } || (text.length == 1 && Text.isApostrophe(text[0]) && layout.joinApostrophe && composing.isNotEmpty()))
@@ -974,6 +988,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         // A panel (GIFs, clipboard, translation...) has the place of the keys: the bar must not go on offering the words of what was
         // just typed above it, as if the keys were still there.
         if (panel != Panel.NONE) { latest = null; suggestSeq++; b.setSlots(listOf(null, null, null)); return }
+        translationUndo?.let { (_, put) ->
+            // Offered only while the translation is still what stands before the cursor.
+            if (composing.isEmpty() && textBefore(put.length)?.toString() == put) { suggestSeq++; latest = null; b.setSlots(listOf(null, Slot(getString(R.string.tr_undo), undo = true), null)); return }
+        }
         // "@ma": names from the contacts, when the user turned that on and allowed it.
         contactToken()?.let { token -> queryContacts(token, ++suggestSeq); return }
         // ":dog": the emoji for the word after a colon take the bar (the colon itself is already in the text, the word is being composed).
@@ -1113,7 +1131,14 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     override fun onSlot(slot: Slot) {
         endVoiceText()
         val ic = currentInputConnection ?: return
-        if (slot.undo) { backspace(false); return }
+        if (slot.undo) {
+            val swap = translationUndo
+            if (swap == null || slot.text != getString(R.string.tr_undo)) { backspace(false); return }
+            translationUndo = null
+            ic.beginBatchEdit(); ic.deleteSurroundingText(swap.second.length, 0); commitSliced(ic, swap.first); ic.endBatchEdit()
+            latest = null; refreshContext(); updateSuggestions()
+            return
+        }
         if (slot.otp) { ic.commitText(slot.text, 1); latest = null; refreshContext(); updateSuggestions(); return }
         if (slot.translated) { applyLiveTranslation(slot.text); return }
         if (slot.contact) {
@@ -1172,9 +1197,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val word = (slot.replaces ?: slot.text).lowercase()
         val engines = cachedEngines().ifEmpty { listOfNotNull(engine) }
         if (slot.literal) {
-            engines.firstOrNull()?.user?.let { it.learn(null, word); it.learn(null, word) }
-            engines.forEach { it.user.clearRejected(word) }
-            Toast.makeText(this, getString(R.string.word_added, slot.text), Toast.LENGTH_SHORT).show()
+            addWord(slot.text)
         } else {
             val had = engines.filter { it.user.count(word) > 0 }
             had.forEach { it.user.forget(word) }
@@ -1182,6 +1205,25 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             Toast.makeText(this, getString(if (had.isEmpty()) R.string.word_unknown_forget else R.string.word_forgotten, slot.text), Toast.LENGTH_SHORT).show()
         }
         updateSuggestions()
+    }
+
+    private fun addWord(shown: String) {
+        val word = shown.lowercase()
+        val engines = cachedEngines().ifEmpty { listOfNotNull(engine) }
+        engines.firstOrNull()?.user?.let { it.learn(null, word); it.learn(null, word) }
+        engines.forEach { it.user.clearRejected(word) }
+        Toast.makeText(this, getString(R.string.word_added, shown), Toast.LENGTH_SHORT).show()
+    }
+
+    /** Types [text] in slices: a long text sent to the app in one call can pass the size the system allows and be dropped, or stall the app. */
+    private fun commitSliced(ic: android.view.inputmethod.InputConnection, text: String) {
+        var i = 0
+        while (i < text.length) {
+            var end = minOf(i + 2000, text.length)
+            if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
+            ic.commitText(text.substring(i, end), 1)
+            i = end
+        }
     }
 
     // --- swipe typing -----------------------------------------------------------------------------------------------
@@ -1270,7 +1312,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onTool(tool: Tool) {
         when (tool) {
-            Tool.CLIPBOARD -> { finishWord(false); showPanel(Panel.CLIPBOARD) }
+            Tool.CLIPBOARD -> {
+                if (app.locked()) startActivity(app.unlockIntent(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                else { finishWord(false); showPanel(Panel.CLIPBOARD) }
+            }
             Tool.GIF -> { finishWord(false); showPanel(Panel.GIF) }
             Tool.EMOJI -> { finishWord(false); showPanel(Panel.EMOJI) }
             Tool.TRANSLATE -> { if (field == Field.PASSWORD) toastPrivate() else { finishWord(false); showPanel(Panel.TRANSLATE) } }
@@ -1310,7 +1355,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     /** A panel that fails to open gives the keys back, instead of leaving an empty space or closing the keyboard. */
     private fun showPanel(p: Panel) {
         try { showPanelNow(p) } catch (e: Exception) {
-            Log.e(TAG, "panel $p failed", e)
+            Log.e(TAG, "panel $p failed", e); com.metrowin.keyboard.ErrorLog.add(applicationContext, e)
             dropPanels()
             showPanelNow(Panel.NONE)
         }
@@ -1321,6 +1366,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         exitMini()
         exitEmojiSearch()
         val changed = p != panel
+        // What was deleted from the clipboard can be taken back only while the panel stays open.
+        if (p != Panel.CLIPBOARD && clipboardPanel != null) app.clipboard.forgetUndo()
         panel = p
         exitGifSearch(); strip?.removeAllViews(); strip?.visibility = View.GONE
         if (p != Panel.NONE) { bar?.closeTools(); bar?.setStatus(null) }
@@ -1365,6 +1412,11 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             val rules = app.rules
             when (id) {
                 "undo" -> edit.undo(); "redo" -> edit.redo()
+                "addWord" -> {
+                    val w = currentInputConnection?.getSelectedText(0)?.toString()?.trim()?.ifEmpty { null } ?: wordAroundCursor()?.first
+                    if (w != null && w.length <= 40 && w.all { Text.isWordChar(it) || Text.isApostrophe(it) }) addWord(w)
+                    else Toast.makeText(this@MetroWinIME, R.string.ed_no_word, Toast.LENGTH_SHORT).show()
+                }
                 "selectAll" -> edit.selectAll(); "selectWord" -> edit.selectWord(); "selectLine" -> edit.selectLine()
                 "cut" -> edit.cut(); "copy" -> edit.copy(); "paste" -> edit.paste()
                 "pastePlain" -> edit.pastePlain((getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MetroWinIME))
@@ -1705,29 +1757,20 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
         override fun readClipboard(): String? = app.clipboard.all().firstOrNull { !it.image }?.text?.take(Providers.MAX_CHARS)
 
-        /** Types [text] in slices: a long text sent to the app in one call can pass the size the system allows and be dropped, or stall the app. */
-        private fun commitSliced(ic: android.view.inputmethod.InputConnection, text: String) {
-            var i = 0
-            while (i < text.length) {
-                var end = minOf(i + 2000, text.length)
-                if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
-                ic.commitText(text.substring(i, end), 1)
-                i = end
-            }
-        }
-
         override fun replace(text: String, wasSelection: Boolean) {
             val ic = currentInputConnection ?: return
             runCatching {
                 ic.beginBatchEdit()
                 try {
-                    if (!wasSelection) {
+                    val old = if (wasSelection) ic.getSelectedText(0)?.toString().orEmpty() else {
                         // The whole field was translated: replace all of it.
-                        val before = ic.getTextBeforeCursor(4000, 0)?.length ?: 0
-                        val after = ic.getTextAfterCursor(4000, 0)?.length ?: 0
-                        ic.deleteSurroundingText(before, after)
+                        val before = ic.getTextBeforeCursor(4000, 0)?.toString().orEmpty()
+                        val after = ic.getTextAfterCursor(4000, 0)?.toString().orEmpty()
+                        ic.deleteSurroundingText(before.length, after.length)
+                        before + after
                     }
                     commitSliced(ic, text)
+                    translationUndo = if (old.isEmpty() || text.isEmpty()) null else old to text
                 } finally { ic.endBatchEdit() }
             }
             showPanel(Panel.NONE)
@@ -1933,5 +1976,6 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         return (currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0) != 0
     }
 
-    private companion object { const val TAG = "MetroWinIME" }
+    private companion object { const val TAG = "MetroWinIME"
+        val CLOSERS = mapOf("(" to ")", "[" to "]", "{" to "}", "\"" to "\"", "«" to "»", "“" to "”") }
 }

@@ -118,7 +118,7 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
         bar.addView(search, LayoutParams(dp(44f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         bar.addView(tabScroll, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         bar.addView(delete, LayoutParams(dp(52f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
-        addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
+        addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tall(44f).toInt()))
         back.onClick = { listener?.onBack() }
         search.onClick = { listener?.onSearch() }
         search.contentDescription = context.getString(com.metrowin.keyboard.R.string.emoji_search_button)

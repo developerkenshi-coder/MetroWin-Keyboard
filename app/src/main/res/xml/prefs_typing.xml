@@ -15,5 +15,6 @@
     <EditTextPreference android:key="auto_caps_marks" android:title="@string/pref_caps_marks_title" android:summary="@string/pref_caps_marks_summary" android:defaultValue=".!?" />
     <EditTextPreference android:key="snippets" android:title="@string/pref_snippets_title" android:summary="@string/pref_snippets_summary" />
     <EditTextPreference android:key="custom_emoticons" android:title="@string/pref_emoticons_title" android:summary="@string/pref_emoticons_summary" />
+    <Preference android:key="emoji_clear" android:title="@string/pref_emoji_clear" />
     <ListPreference android:key="action_row" android:title="@string/pref_action_row_title" android:entries="@array/ar_names" android:entryValues="@array/ar_values" android:defaultValue="auto" app:useSimpleSummaryProvider="true" />
 </PreferenceScreen>

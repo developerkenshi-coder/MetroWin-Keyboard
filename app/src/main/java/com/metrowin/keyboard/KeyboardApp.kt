@@ -19,8 +19,20 @@ class KeyboardApp : Application() {
     private val clipWriter = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "clip-writer").apply { isDaemon = true } }
     private val engines = ConcurrentHashMap<String, LanguageEngine>()
 
+    /** Until when (time since start-up) the clipboard and the learned words stay open after the phone's own check. */
+    var unlockedUntil = 0L
+
+    /** True while they are locked. A phone with no screen lock has nothing to check with, so nothing is locked. */
+    fun locked() = prefs.lockPrivate && android.os.SystemClock.elapsedRealtime() >= unlockedUntil &&
+        getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
+
+    fun unlockIntent(c: Context) = android.content.Intent(c, com.metrowin.keyboard.settings.HelperActivity::class.java)
+        .putExtra(com.metrowin.keyboard.settings.HelperActivity.EXTRA_MODE, com.metrowin.keyboard.settings.HelperActivity.MODE_UNLOCK)
+
     override fun onCreate() {
         super.onCreate()
+        val next = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e -> ErrorLog.add(this, e); next?.uncaughtException(thread, e) }
         runCatching { com.metrowin.keyboard.update.UpdateScheduler.sync(this) }
         runCatching { com.metrowin.keyboard.backup.AutoBackup.sync(this) }
     }
@@ -42,6 +54,7 @@ class KeyboardApp : Application() {
     fun clearLearned() {
         engines.values.forEach { it.user.clear() }
         File(filesDir, "user").listFiles()?.forEach { it.delete() }
+        File(filesDir, "history").deleteRecursively()
     }
 
     companion object {

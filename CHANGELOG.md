@@ -1,5 +1,24 @@
 # Changelog
 
+## 26.3.6S
+- Typing is private in bank and payment apps (can be turned off).
+- Forget what was learned and copied today or in the last 7 days.
+- A backup can be closed with a password.
+- The clipboard and the learned words can be locked with the phone's own check.
+
+## 26.3.5S
+- A safety copy of the learned words is used when the file is damaged.
+- About > Diagnostics: version, last errors (no typed text), share, restart the keyboard.
+- A deletion in the clipboard can be undone while the panel is open.
+- The space bar says when typing is private (incognito).
+- Voice typing stops by itself when the recogniser does not answer.
+- TalkBack reads the suggestion bar.
+- "Replace" in the translation can be undone from the bar.
+- A bracket or a quote typed over a selection goes around it.
+- Edit panel: add the selected word, or the one at the cursor, to the dictionary.
+- Typing settings: clear the recent emoji.
+- Panels make room for large system text.
+
 ## 26.3.4S
 
 - **Fix:** emoji, translation, GIFs, clipboard, editing panel and tutorial no longer stop working (keys gone, nothing in their place) after the phone changes theme, rotation or font size.

@@ -11,6 +11,10 @@ import java.util.concurrent.Executors
 class HelperActivity : AppCompatActivity() {
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { finish() }
     private val contacts = registerForActivityResult(ActivityResultContracts.RequestPermission()) { finish() }
+    private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) KeyboardApp.of(this).unlockedUntil = android.os.SystemClock.elapsedRealtime() + 2 * 60_000
+        finish()
+    }
     private val picture = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) { finish(); return@registerForActivityResult }
         val app = KeyboardApp.of(this)
@@ -23,6 +27,12 @@ class HelperActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         when (intent.getStringExtra(EXTRA_MODE)) {
+            // Fingerprint, face or the phone's code, whichever the phone offers. Not asked again when the screen turns round.
+            MODE_UNLOCK -> if (savedInstanceState == null) {
+                @Suppress("DEPRECATION")
+                val ask = getSystemService(android.app.KeyguardManager::class.java).createConfirmDeviceCredentialIntent(getString(com.metrowin.keyboard.R.string.app_name), null)
+                if (ask != null) unlock.launch(ask) else finish()
+            }
             MODE_MIC -> mic.launch(Manifest.permission.RECORD_AUDIO)
             MODE_CLIP_IMAGE -> picture.launch("image/*")
             MODE_CONTACTS -> contacts.launch(Manifest.permission.READ_CONTACTS)
@@ -37,6 +47,7 @@ class HelperActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_MODE = "mode"
         const val MODE_MIC = "mic"
+        const val MODE_UNLOCK = "unlock"
         const val MODE_CLIP_IMAGE = "clip_image"
         const val MODE_CONTACTS = "contacts"
         const val MODE_PICKER = "picker"

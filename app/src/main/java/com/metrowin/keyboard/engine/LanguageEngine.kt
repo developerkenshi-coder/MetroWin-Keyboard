@@ -24,13 +24,54 @@ class LanguageEngine(
             userFile.parentFile?.mkdirs()
             val tmp = File(userFile.path + ".tmp")
             tmp.bufferedWriter().use { user.write(it) }
+            keepDay(userFile, user, java.time.LocalDate.now().toEpochDay())
+            // The file before this one is the safety copy. Nothing left to keep (words forgotten): no copy either.
+            val spare = backupOf(userFile)
+            if (user.isEmpty()) spare.delete() else if (userFile.length() > 0) userFile.copyTo(spare, overwrite = true)
             tmp.renameTo(userFile)
         }
     }
 
+    /** Takes back what was learned from the day [from] on, as far as the copies on disk (a week) allow. */
+    @Synchronized fun forgetSince(from: Long) {
+        save()
+        val old = days(userFile).filter { it.first >= from }
+        val first = old.minByOrNull { it.first }?.second ?: return
+        first.copyTo(userFile, overwrite = true)
+        user.clear()
+        first.bufferedReader().use { user.read(it) }
+        old.forEach { it.second.delete() }
+        backupOf(userFile).delete()
+    }
+
     companion object {
+        fun historyDir(userFile: File) = File(userFile.absoluteFile.parentFile!!.parentFile, "history")
+
+        private fun days(userFile: File): List<Pair<Long, File>> = historyDir(userFile).listFiles().orEmpty()
+            .filter { it.name.startsWith(userFile.name + ".") }.mapNotNull { f -> f.name.substringAfterLast('.').toLongOrNull()?.let { it to f } }
+
+        /** Before the first save of a day, the file as it was is kept: that is what "forget today" goes back to. */
+        internal fun keepDay(userFile: File, user: UserModel, today: Long) {
+            val kept = days(userFile)
+            if (user.forgot) { kept.forEach { it.second.delete() }; user.forgot = false; return }
+            kept.filter { it.first < today - 7 }.forEach { it.second.delete() }
+            val copy = File(historyDir(userFile).apply { mkdirs() }, "${userFile.name}.$today")
+            if (copy.exists()) return
+            if (userFile.exists()) userFile.copyTo(copy) else copy.createNewFile()
+        }
+
         fun dictionaryFile(c: Context, id: String) = File(File(c.filesDir, "dictionaries").apply { mkdirs() }, "$id.txt")
         fun userFile(c: Context, id: String) = File(File(c.filesDir, "user").apply { mkdirs() }, "$id.txt")
+
+        private fun backupOf(file: File) = File(file.path + ".bak")
+
+        /** Reads what was learned; a file that is missing or gives nothing (damaged) is replaced by the safety copy. */
+        internal fun readUser(file: File, user: UserModel) {
+            for (f in listOf(file, backupOf(file))) {
+                if (f.exists()) runCatching { f.bufferedReader().use { user.read(it) } }
+                if (!user.isEmpty()) return
+            }
+        }
 
         fun load(c: Context, layout: LanguageLayout, customBlocked: String): LanguageEngine {
             val dictId = layout.dictionaryId
@@ -44,7 +85,7 @@ class LanguageEngine(
             blocklist.add(Blocklist.parse(customBlocked))
             val file = userFile(c, layout.id)
             val user = UserModel()
-            if (file.exists()) runCatching { file.bufferedReader().use { user.read(it) } }
+            readUser(file, user)
             val seed = runCatching { c.assets.open("bigrams/$dictId.txt").bufferedReader().use { NextWordSeed.parse(it) } }.getOrDefault(NextWordSeed.EMPTY)
             return LanguageEngine(layout, dictionary, user, blocklist, file, seed)
         }

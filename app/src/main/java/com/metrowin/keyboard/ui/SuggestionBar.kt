@@ -8,6 +8,9 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
+import com.metrowin.keyboard.R
 import com.metrowin.keyboard.theme.ColorMath
 import com.metrowin.keyboard.theme.KeyboardColors
 
@@ -229,6 +232,57 @@ class SuggestionBar(context: Context) : View(context) {
         listener?.onSlotLong(s)
     }
 
+    private fun activate(i: Int) {
+        when {
+            i == LEFT -> toggleTools()
+            i == QUICK -> listener?.onTool(quick)
+            status != null -> listener?.onStatusTap()
+            toolsOpen -> listener?.onTool(tools[i])
+            else -> slots.getOrNull(i)?.let { listener?.onSlot(it) }
+        }
+        a11y.invalidateRoot()
+    }
+
+    // TalkBack: the three dots, the quick button and what is in the middle are virtual views with a spoken name.
+    private val a11y = object : ExploreByTouchHelper(this) {
+        override fun getVirtualViewAt(x: Float, y: Float): Int = if (collapsed) HOST_ID else spokenId(indexAt(x))
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) {
+            if (collapsed) return
+            if (menuButton) ids.add(spokenId(LEFT))
+            val middle = when { status != null -> 1; toolsOpen -> tools.size; scrolling() -> slots.size; else -> 3 }
+            for (i in 0 until middle) if (status != null || toolsOpen || slots.getOrNull(i) != null) ids.add(i)
+            ids.add(spokenId(QUICK))
+        }
+        override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+            val i = barIndex(id)
+            node.contentDescription = when {
+                i == LEFT -> context.getString(R.string.acc_tools)
+                i == QUICK -> toolName(quick)
+                status != null -> status
+                toolsOpen -> tools.getOrNull(i)?.let { toolName(it) } ?: ""
+                else -> slots.getOrNull(i)?.let { shown(it) } ?: ""
+            }
+            val bw = buttonWidth().toInt()
+            val w = width - leftWidth() - bw
+            val cell = when { status != null -> w; toolsOpen -> w / tools.size; scrolling() -> rowCell(w); else -> w / 3f }
+            val left = when (i) { LEFT -> 0; QUICK -> width - bw; else -> (leftWidth() + cell * i - if (scrolling()) scroll else 0f).toInt() }
+            val right = if (i == LEFT || i == QUICK) left + bw else left + cell.toInt()
+            node.setBoundsInParent(android.graphics.Rect(left, 0, right.coerceAtLeast(left + 1), height.coerceAtLeast(1)))
+            node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+        }
+        override fun onPerformActionForVirtualView(id: Int, action: Int, args: android.os.Bundle?): Boolean {
+            if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+            activate(barIndex(id)); return true
+        }
+    }
+
+    private fun spokenId(i: Int) = when (i) { LEFT -> 1000; QUICK -> 1001; else -> i }
+    private fun barIndex(id: Int) = when (id) { 1000 -> LEFT; 1001 -> QUICK; else -> id }
+    private fun toolName(t: Tool) = context.resources.getStringArray(R.array.acc_tool_names)[t.ordinal]
+
+    init { androidx.core.view.ViewCompat.setAccessibilityDelegate(this, a11y) }
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean = a11y.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
@@ -256,13 +310,7 @@ class SuggestionBar(context: Context) : View(context) {
                 removeCallbacks(hold)
                 if (collapsed) { if (!dragging) collapse(false); dragging = false; return true }
                 val i = indexAt(e.x)
-                if (!dragging && !heldFired && i == pressedIndex) when {
-                    i == LEFT -> toggleTools()
-                    i == QUICK -> listener?.onTool(quick)
-                    status != null -> listener?.onStatusTap()
-                    toolsOpen -> listener?.onTool(tools[i])
-                    else -> slots.getOrNull(i)?.let { listener?.onSlot(it) }
-                }
+                if (!dragging && !heldFired && i == pressedIndex) activate(i)
                 pressedIndex = NONE; invalidate()
             }
             MotionEvent.ACTION_CANCEL -> { removeCallbacks(hold); pressedIndex = NONE; invalidate() }

@@ -51,6 +51,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
     private val adapter = Rows()
     private val empty = TextView(context)
     private val back = IconButton(context, null, "ABC")
+    private val undoBtn = IconButton(context, null, "↶")
     private val searchBtn = IconButton(context, Icon.SEARCH)
     private val selectBtn = IconButton(context, Icon.CHECK)
     private val add = IconButton(context, Icon.IMAGE)
@@ -68,7 +69,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
         title.textSize = 16f; title.gravity = Gravity.CENTER_VERTICAL; title.maxLines = 1; title.typeface = Fonts.semibold(context)
         title.setPadding(dp(8f).toInt(), 0, 0, 0)
         layoutHeader()
-        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
+        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tall(44f).toInt()))
         chipsScroll.addView(chips)
         addView(chipsScroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36f).toInt()))
         val frame = FrameLayout(context)
@@ -83,6 +84,8 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
         selectBtn.onClick = { selecting = true; selected.clear(); layoutHeader(); refresh() }
         add.onClick = { listener?.onAddImage() }
         clear.onClick = { store.clear(includePinned = false) }
+        undoBtn.onClick = { store.undo() }
+        undoBtn.contentDescription = context.getString(R.string.clip_undo)
         joinBtn.onClick = { store.merge(selectedInOrder().map { it.id })?.let { leaveSelection() } }
         pasteBtn.onClick = { val t = selectedInOrder().mapNotNull { it.text }.joinToString("\n"); if (t.isNotEmpty()) { listener?.onPasteText(t); leaveSelection() } }
         empty.text = context.getString(R.string.clipboard_empty)
@@ -102,6 +105,8 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
             top.addView(joinBtn, LayoutParams(dp(78f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
             top.addView(pasteBtn, LayoutParams(dp(78f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         } else {
+            top.addView(undoBtn, LayoutParams(dp(48f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+            undoBtn.visibility = if (store.canUndo()) VISIBLE else GONE
             top.addView(searchBtn, LayoutParams(dp(48f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
             top.addView(selectBtn, LayoutParams(dp(48f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
             if (add.visibility != GONE) top.addView(add, LayoutParams(dp(48f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
@@ -114,7 +119,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
         colors = c
         setBackgroundColor(c.background)
         title.setTextColor(c.text); empty.setTextColor(c.subtle)
-        listOf(back, searchBtn, selectBtn, add, clear, joinBtn, pasteBtn).forEach { it.colors = c; it.invalidate() }
+        listOf(back, undoBtn, searchBtn, selectBtn, add, clear, joinBtn, pasteBtn).forEach { it.colors = c; it.invalidate() }
         adapter.notifyDataSetChanged(); rebuildChips()
     }
 
@@ -137,6 +142,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
             else -> context.getString(R.string.clipboard_title)
         }
         searchBtn.highlighted = query != null; searchBtn.invalidate()
+        undoBtn.visibility = if (store.canUndo()) VISIBLE else GONE
         rebuildChips()
     }
 
@@ -154,7 +160,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
                 background = GradientDrawable().apply { setColor(if (on) c.accent else c.key); cornerRadius = dp(16f) }
                 setOnClickListener { filter = key; refresh() }
             }
-            chips.addView(tv, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28f).toInt()).apply { setMargins(dp(4f).toInt(), dp(4f).toInt(), dp(2f).toInt(), dp(4f).toInt()) })
+            chips.addView(tv, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, tall(28f).toInt()).apply { setMargins(dp(4f).toInt(), dp(4f).toInt(), dp(2f).toInt(), dp(4f).toInt()) })
         }
     }
 
@@ -192,7 +198,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
             line.addView(remove, LayoutParams(dp(40f).toInt(), dp(44f).toInt()))
             val actions = LinearLayout(ctx).apply { orientation = HORIZONTAL; visibility = GONE }
             card.addView(line, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            card.addView(actions, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40f).toInt()))
+            card.addView(actions, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, card.tall(40f).toInt()))
             return Row(card, text, thumb, badge, pin, remove, actions)
         }
 

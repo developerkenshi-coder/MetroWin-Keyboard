@@ -79,6 +79,24 @@ class ClipboardStore(
         loadDismissed()
     }
 
+    /** What the last deletion took away; its pictures stay on disk until it cannot be taken back any more. */
+    private var undo: List<ClipItem> = emptyList()
+
+    @Synchronized fun canUndo() = undo.isNotEmpty()
+
+    @Synchronized fun forgetUndo() { undo.forEach { deleteFile(it) }; undo = emptyList() }
+
+    fun undo() {
+        synchronized(this) {
+            if (undo.isEmpty()) return
+            items += undo
+            undo.forEach { i -> i.text?.let { dismissed.remove(it) } }
+            saveDismissed()
+            undo = emptyList()
+        }
+        changed()
+    }
+
     @Volatile private var sorted: List<ClipItem>? = null
 
     @Synchronized fun all(): List<ClipItem> {
@@ -183,7 +201,7 @@ class ClipboardStore(
         synchronized(this) {
             val it = items.firstOrNull { c -> c.id == id } ?: return
             dismiss(listOf(it))
-            deleteFile(it); items.remove(it)
+            forgetUndo(); undo = listOf(it); items.remove(it)
         }
         changed()
     }
@@ -193,8 +211,20 @@ class ClipboardStore(
         synchronized(this) {
             val gone = items.filter { includePinned || !it.pinned }
             dismiss(gone)
+            if (gone.isNotEmpty()) { forgetUndo(); undo = gone }
+            items.removeAll(gone.toSet())
+        }
+        changed()
+    }
+
+    /** Removes for good what was copied from [time] on; pinned items stay. */
+    fun removeSince(time: Long) {
+        synchronized(this) {
+            val gone = items.filter { !it.pinned && it.time >= time }
+            dismiss(gone)
             gone.forEach { deleteFile(it) }
             items.removeAll(gone.toSet())
+            forgetUndo()
         }
         changed()
     }
@@ -265,6 +295,8 @@ class ClipboardStore(
                     o.optString("tag").ifEmpty { null }, o.optLong("expires"),
                 )
             }
+            val kept = items.mapNotNull { it.file }.toSet()
+            dir.listFiles()?.filter { picture.matches(it.name) && it.name !in kept }?.forEach { it.delete() }
         }
     }
 
@@ -272,5 +304,6 @@ class ClipboardStore(
         const val MAX_TEXT = 20_000
         const val MAX_IMAGE = 8 * 1024 * 1024
         const val MAX_DISMISSED = 50
+        private val picture = Regex("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.\\w+$")
     }
 }

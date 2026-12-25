@@ -58,7 +58,7 @@ class GifPanel(context: Context, private val repo: GifRepository, private val im
         chipsScroll.addView(chips)
         header.addView(chipsScroll, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         header.addView(search, LayoutParams(dp(52f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
-        addView(header, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
+        addView(header, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tall(44f).toInt()))
         list.adapter = adapter
         addView(list, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         message.gravity = Gravity.CENTER; message.textSize = 14f; message.setPadding(dp(16f).toInt(), dp(8f).toInt(), dp(16f).toInt(), dp(8f).toInt())

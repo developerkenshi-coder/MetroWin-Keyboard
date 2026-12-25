@@ -88,6 +88,8 @@ object K {
     const val QUICK_TOOL = "quick_tool"
     const val LANGUAGE_KEY = "language_key"
     const val KEY_PREVIEW = "key_preview"
+    const val PRIVATE_BANKS = "private_banks"
+    const val LOCK_PRIVATE = "lock_private"
     const val BOTTOM_PADDING = "bottom_padding"
     const val ONBOARDING_DONE = "onboarding_done"
     const val TUTORIAL_SEEN = "tutorial_seen_version"
@@ -204,6 +206,8 @@ class Prefs(context: Context) {
     val quickTool get() = s(K.QUICK_TOOL, "clipboard")
     val languageKey get() = b(K.LANGUAGE_KEY, true)
     val keyPreview get() = b(K.KEY_PREVIEW, true)
+    val privateBanks get() = b(K.PRIVATE_BANKS, true)
+    val lockPrivate get() = b(K.LOCK_PRIVATE, false)
     val bottomPadding get() = i(K.BOTTOM_PADDING, 0)
     val onboardingDone get() = b(K.ONBOARDING_DONE, false)
     var tutorialSeen: Int

@@ -90,7 +90,8 @@ class AppsFragment : BaseFragment(R.xml.prefs_dynamic, R.string.screen_apps) {
 class WordsFragment : BaseFragment(R.xml.prefs_dynamic, R.string.screen_words) {
     private var query = ""
 
-    override fun setup() { rebuild(emptyList()); load() }
+    override fun setup() { rebuild(emptyList()) }
+    override fun onResume() { super.onResume(); if (unlocked()) load() else rebuild(emptyList()) }
 
     private fun load() {
         val ids = app.prefs.languages

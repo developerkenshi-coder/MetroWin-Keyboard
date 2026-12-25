@@ -44,7 +44,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
         PanelAction("undo", s(R.string.ed_undo)), PanelAction("redo", s(R.string.ed_redo)), PanelAction("selectAll", s(R.string.ed_select_all)), PanelAction("selectWord", s(R.string.ed_select_word)),
         PanelAction("selectLine", s(R.string.ed_select_line)), PanelAction("cut", s(R.string.ed_cut)), PanelAction("copy", s(R.string.ed_copy)), PanelAction("paste", s(R.string.ed_paste)),
         PanelAction("pastePlain", s(R.string.ed_paste_plain)), PanelAction("case", s(R.string.ed_case)), PanelAction("delWord", s(R.string.ed_del_word), true), PanelAction("delLine", s(R.string.ed_del_line)),
-        PanelAction("restore", s(R.string.ed_restore)), PanelAction("spell", s(R.string.ed_spell)), PanelAction("up", "▲", true), PanelAction("down", "▼", true),
+        PanelAction("restore", s(R.string.ed_restore)), PanelAction("spell", s(R.string.ed_spell)), PanelAction("addWord", s(R.string.ed_add_word)), PanelAction("up", "▲", true), PanelAction("down", "▼", true),
         PanelAction("left", "◀", true), PanelAction("right", "▶", true), PanelAction("wordLeft", s(R.string.ed_word_left), true), PanelAction("wordRight", s(R.string.ed_word_right), true),
         PanelAction("home", s(R.string.ed_home)), PanelAction("end", s(R.string.ed_end)), PanelAction("docStart", s(R.string.ed_doc_start)), PanelAction("docEnd", s(R.string.ed_doc_end)),
         PanelAction("tab", "Tab"), PanelAction("esc", "Esc"), PanelAction("ctrl", "Ctrl"), PanelAction("alt", "Alt"),
@@ -64,7 +64,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
         top.addView(back, LayoutParams(dp(64f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         top.addView(tabEdit, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         top.addView(tabQuick, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
+        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tall(44f).toInt()))
         addView(scroll, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         back.onClick = { listener?.onBack() }
         tabEdit.onClick = { show(0) }
@@ -120,10 +120,10 @@ class EditPanel(context: Context) : LinearLayout(context) {
                 style(a, v)
                 if (a.id != "appHeader") attach(v, a)
                 tiles += a to v
-                row.addView(v, LayoutParams(0, dp(if (page == 0) 46f else 50f).toInt(), 1f).apply { setMargins(pad, pad, pad, pad) })
+                row.addView(v, LayoutParams(0, tall(if (page == 0) 46f else 50f).toInt(), 1f).apply { setMargins(pad, pad, pad, pad) })
             }
             // A last row that is short keeps the same cell width.
-            repeat(cols - chunk.size) { row.addView(View(context), LayoutParams(0, dp(46f).toInt(), 1f)) }
+            repeat(cols - chunk.size) { row.addView(View(context), LayoutParams(0, tall(46f).toInt(), 1f)) }
             body.addView(row, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         // The "this app" header spans the row it is in.

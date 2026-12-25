@@ -29,7 +29,7 @@ class TutorialPanel(context: Context) : LinearLayout(context) {
         top.addView(back, LayoutParams(dp(64f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         title.typeface = Fonts.semibold(context); title.textSize = 16f; title.setPadding(dp(8f).toInt(), 0, 0, 0)
         top.addView(title, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
+        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tall(44f).toInt()))
         body.typeface = Fonts.regular(context); body.textSize = 15f; body.setLineSpacing(0f, 1.15f)
         body.setPadding(dp(16f).toInt(), dp(4f).toInt(), dp(16f).toInt(), dp(4f).toInt())
         addView(ScrollView(context).apply { showsMore(); addView(body) }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -38,7 +38,7 @@ class TutorialPanel(context: Context) : LinearLayout(context) {
         counter.gravity = Gravity.CENTER; counter.textSize = 14f
         bottom.addView(counter, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bottom.addView(next, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        addView(bottom, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46f).toInt()))
+        addView(bottom, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tall(46f).toInt()))
         back.onClick = { onBack?.invoke() }
         prev.onClick = { go(index - 1) }
         next.onClick = { go(index + 1) }

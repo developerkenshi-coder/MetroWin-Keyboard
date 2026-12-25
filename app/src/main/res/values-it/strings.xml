@@ -500,4 +500,36 @@
     <string name="tut_multi_body">Attiva due o tre lingue in Impostazioni → Lingue e la tastiera corregge e prevede in tutte insieme, senza doverle cambiare. Legge le parole che hai appena scritto per capire in che lingua sei, ricorda la parola prima e, se scrivi in mezzo a un testo, quella dopo. Una parola che una delle tue lingue conosce non viene mai corretta. Si disattiva in Impostazioni → Suggerimenti.</string>
     <string name="tut_symbols_title">Simboli e tasto emoji</string>
     <string name="tut_symbols_body">I simboli sono nell\'ordine della Gboard, su tre pagine (tocca il tasto 1/3 per andare avanti), con la valuta della tua lingua dove c\'è il dollaro: l\'euro su una tastiera italiana, la sterlina su una britannica. In Impostazioni → Dimensioni e disposizione puoi togliere il tasto emoji per dare spazio alla barra spaziatrice: tenendo premuto il tasto ?123 si aprono le emoji.</string>
+    <string name="incognito_short">incognito</string>
+    <string name="diag_title">Diagnostica</string>
+    <string name="diag_summary">Versione, ultimi errori, riavvio</string>
+    <string name="diag_none">Nessun errore registrato.</string>
+    <string name="diag_share">Condividi</string>
+    <string name="diag_restart">Riavvia la tastiera</string>
+    <string name="diag_clear">Cancella errori</string>
+    <string name="clip_undo">Annulla eliminazione</string>
+    <string name="acc_tools">Strumenti</string>
+    <string-array name="acc_tool_names">
+        <item>Appunti</item>
+        <item>Traduci</item>
+        <item>GIF</item>
+        <item>Emoji</item>
+        <item>Dettatura</item>
+        <item>Modifica</item>
+        <item>Guida</item>
+        <item>Impostazioni</item>
+    </string-array>
+    <string name="tr_undo">Annulla traduzione</string>
+    <string name="ed_add_word">Aggiungi al dizionario</string>
+    <string name="ed_no_word">Metti prima il cursore su una parola</string>
+    <string name="pref_emoji_clear">Azzera emoji recenti</string>
+    <string name="pref_banks_title">Scrittura privata nelle app bancarie</string>
+    <string name="pref_banks_summary">Nelle app di banca e pagamento non impara, non copia e non conta nulla.</string>
+    <string name="forget_recent_title">Dimentica ciò che hai imparato di recente</string>
+    <string name="forget_today">Oggi</string>
+    <string name="forget_week">Ultimi 7 giorni</string>
+    <string name="pref_lock_title">Blocca appunti e parole</string>
+    <string name="pref_lock_summary">Chiede impronta o codice del telefono. Serve un blocco schermo.</string>
+    <string name="backup_password_new">Password per questo backup (vuota: non cifrato). Se la perdi, il backup non si apre più.</string>
+    <string name="backup_password_open">Password di questo backup</string>
 </resources>

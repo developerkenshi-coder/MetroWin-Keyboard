@@ -90,7 +90,7 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
         top.addView(swap, LayoutParams(dp(44f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         top.addView(tgtBtn, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         top.addView(historyBtn, LayoutParams(dp(48f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
-        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
+        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tall(44f).toInt()))
 
         body.orientation = VERTICAL
         body.setPadding(dp(6f).toInt(), dp(2f).toInt(), dp(6f).toInt(), dp(2f).toInt())
@@ -131,7 +131,7 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
         actions.addView(replaceBtn, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.5f).apply { setMargins(dp(2f).toInt(), 0, dp(2f).toInt(), 0) })
         actions.addView(insertBtn, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(2f).toInt(), 0, dp(2f).toInt(), 0) })
         actions.addView(copyBtn, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(2f).toInt(), 0, dp(2f).toInt(), 0) })
-        addView(actions, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46f).toInt()))
+        addView(actions, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tall(46f).toInt()))
 
         back.onClick = { when { picking != null -> closePicker(); showingHistory -> closeHistory(); else -> { translator.cancel(); listener?.onBack() } } }
         swap.onClick = { swapLanguages() }

@@ -61,6 +61,13 @@ abstract class BaseFragment(private val xml: Int, private val title: Int) : Pref
     }
 
     protected val app get() = KeyboardApp.of(requireContext())
+
+    /** True when private things may be shown; otherwise the phone's check is opened and the user taps again after it. */
+    protected fun unlocked(): Boolean {
+        if (!app.locked()) return true
+        startActivity(app.unlockIntent(requireContext()))
+        return false
+    }
     private val io = Executors.newSingleThreadExecutor()
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -117,23 +124,38 @@ class BackupFragment : BaseFragment(R.xml.prefs_backup, R.string.screen_backup) 
         toast(R.string.backup_folder_set)
     }
 
-    private val create = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri == null) return@registerForActivityResult
+    private var password = ""
+    private val create = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { save(it) }
+    private val createSealed = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { save(it) }
+
+    private fun save(uri: android.net.Uri?) {
+        val secret = password
+        password = ""
+        if (uri == null) return
         val ctx = requireContext().applicationContext
-        background({ runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { com.metrowin.keyboard.backup.Backup.write(ctx, it, chosen) } }.isSuccess }) { ok ->
+        background({ runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { com.metrowin.keyboard.backup.Backup.write(ctx, it, chosen, secret) } }.isSuccess }) { ok ->
             toast(if (ok) R.string.backup_done else R.string.backup_failed)
         }
+    }
+
+    private fun askPassword(message: Int, done: (String) -> Unit) {
+        val field = android.widget.EditText(requireContext()).apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        AlertDialog.Builder(requireContext()).setMessage(message).setView(field)
+            .setPositiveButton(android.R.string.ok) { _, _ -> done(field.text.toString()) }.setNegativeButton(R.string.cancel, null).show()
     }
 
     private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         AlertDialog.Builder(requireContext()).setTitle(R.string.backup_restore_title).setMessage(R.string.backup_restore_confirm)
-            .setPositiveButton(R.string.backup_restore_go) { _, _ -> restore(uri) }.setNegativeButton(R.string.cancel, null).show()
+            .setPositiveButton(R.string.backup_restore_go) { _, _ ->
+                val sealed = runCatching { requireContext().contentResolver.openInputStream(uri)!!.buffered().use { com.metrowin.keyboard.backup.Backup.isSealed(it) } }.getOrDefault(false)
+                if (sealed) askPassword(R.string.backup_password_open) { restore(uri, it) } else restore(uri, "")
+            }.setNegativeButton(R.string.cancel, null).show()
     }
 
-    private fun restore(uri: android.net.Uri) {
+    private fun restore(uri: android.net.Uri, secret: String) {
         val ctx = requireContext().applicationContext
-        background({ runCatching { ctx.contentResolver.openInputStream(uri)!!.use { com.metrowin.keyboard.backup.Backup.restore(ctx, it) } }.isSuccess }) { ok ->
+        background({ runCatching { ctx.contentResolver.openInputStream(uri)!!.use { com.metrowin.keyboard.backup.Backup.restore(ctx, it, secret) } }.isSuccess }) { ok ->
             if (!ok) { toast(R.string.backup_invalid); return@background }
             toast(R.string.backup_restored)
             // Everything that was loaded (settings, clipboard, dictionaries) is now out of date: the app starts again from the files.
@@ -142,7 +164,13 @@ class BackupFragment : BaseFragment(R.xml.prefs_backup, R.string.screen_backup) 
     }
 
     override fun setup() {
-        click("backup_create") { create.launch("metrowin-keyboard-backup-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".zip") }
+        click("backup_create") {
+            if (unlocked()) askPassword(R.string.backup_password_new) {
+                password = it
+                val name = "metrowin-keyboard-backup-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+                if (it.isEmpty()) create.launch("$name.zip") else createSealed.launch("$name.mwkb")
+            }
+        }
         click("backup_restore") { pick.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
         click("backup_folder_pick") { pickFolder.launch(null) }
         findPreference<androidx.preference.ListPreference>("backup_auto")?.setOnPreferenceChangeListener { _, _ ->
@@ -310,7 +338,11 @@ class SizeFragment : BaseFragment(R.xml.prefs_size, R.string.screen_size) {
     override fun onStop() { app.prefs.sp.unregisterOnSharedPreferenceChangeListener(listener); super.onStop() }
 }
 
-class TypingFragment : BaseFragment(R.xml.prefs_typing, R.string.screen_typing) { override fun setup() {} }
+class TypingFragment : BaseFragment(R.xml.prefs_typing, R.string.screen_typing) {
+    override fun setup() {
+        click("emoji_clear") { app.prefs.emojiRecent = emptyList(); app.prefs.putString(K.EMOJI_COUNTS, ""); toast(R.string.cleared) }
+    }
+}
 
 class SuggestionsFragment : BaseFragment(R.xml.prefs_suggestions, R.string.screen_suggestions) {
     private val contactsAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -329,12 +361,25 @@ class SuggestionsFragment : BaseFragment(R.xml.prefs_suggestions, R.string.scree
         }) { ok -> toast(if (ok) R.string.export_done else R.string.import_failed) }
     }
 
+    private fun forget(daysBack: Long) {
+        val day = java.time.LocalDate.now().minusDays(daysBack)
+        background({
+            app.clipboard.removeSince(day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+            app.prefs.languages.forEach { app.engine(it).forgetSince(day.toEpochDay()) }
+        }) { toast(R.string.cleared) }
+    }
+
     override fun setup() {
         findPreference<Preference>("contacts_suggest")?.setOnPreferenceChangeListener { _, v ->
             if (v == true && ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) contactsAsk.launch(Manifest.permission.READ_CONTACTS)
             true
         }
-        click("export_learned") { export.launch("metrowin-keyboard-learned.txt") }
+        click("export_learned") { if (unlocked()) export.launch("metrowin-keyboard-learned.txt") }
+        click("forget_recent") {
+            AlertDialog.Builder(requireContext()).setTitle(R.string.forget_recent_title)
+                .setItems(arrayOf(getString(R.string.forget_today), getString(R.string.forget_week))) { _, i -> forget(if (i == 0) 0L else 6L) }
+                .setNegativeButton(R.string.cancel, null).show()
+        }
         click("clear_learned") {
             AlertDialog.Builder(requireContext()).setMessage(R.string.clear_learned_confirm)
                 .setPositiveButton(R.string.ok) { _, _ -> app.clearLearned(); toast(R.string.cleared) }
@@ -364,6 +409,8 @@ class FeedbackFragment : BaseFragment(R.xml.prefs_feedback, R.string.screen_feed
 class ClipboardFragment : BaseFragment(R.xml.prefs_clipboard, R.string.screen_clipboard) {
     override fun setup() {
         findPreference<Preference>("clipboard_max")?.setOnPreferenceChangeListener { _, _ -> view?.post { app.clipboard.enforceLimit() }; true }
+        // Turning the lock off is itself behind the lock.
+        findPreference<Preference>("lock_private")?.setOnPreferenceChangeListener { _, v -> v == true || unlocked() }
         click("clipboard_clear") { app.clipboard.clear(includePinned = false); toast(R.string.cleared) }
     }
 }
@@ -437,6 +484,21 @@ class AboutFragment : BaseFragment(R.xml.prefs_about, R.string.screen_about) {
     override fun setup() {
         val v = runCatching { requireContext().packageManager.getPackageInfo(requireContext().packageName, 0).versionName }.getOrNull().orEmpty()
         findPreference<Preference>("about_version")?.summary = v
+        click("about_diag") { diagnostics(v) }
+    }
+
+    private fun diagnostics(version: String) {
+        val ctx = requireContext()
+        val errors = com.metrowin.keyboard.ErrorLog.read(ctx)
+        val report = "MetroWin Keyboard $version\nAndroid ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}\n${app.prefs.languages.joinToString()}\n\n" +
+            errors.ifEmpty { getString(R.string.diag_none) }
+        androidx.appcompat.app.AlertDialog.Builder(ctx).setTitle(R.string.diag_title).setMessage(report)
+            .setPositiveButton(R.string.diag_share) { _, _ ->
+                startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, report), null))
+            }
+            .setNegativeButton(R.string.diag_restart) { _, _ -> android.os.Process.killProcess(android.os.Process.myPid()) }
+            .setNeutralButton(R.string.diag_clear) { _, _ -> com.metrowin.keyboard.ErrorLog.clear(ctx) }
+            .show()
     }
 }
 

@@ -8,6 +8,8 @@ import android.widget.TextView
 fun Context.dp(v: Float) = v * resources.displayMetrics.density
 fun View.dp(v: Float) = context.dp(v)
 fun View.dp(v: Int) = context.dp(v.toFloat())
+/** The height of a row that holds text: taller when the phone's text is set large, so that nothing is cut. */
+fun View.tall(v: Float) = dp(v) * resources.configuration.fontScale.coerceIn(1f, 1.5f)
 
 /**
  * For text of any length (a copied page, a translation): the default "high quality" line breaking takes seconds on one long

@@ -49,9 +49,9 @@ object Backup {
         return out.toByteArray()
     }
 
-    fun write(c: Context, out: OutputStream, parts: Set<String> = PARTS.keys) {
+    fun write(c: Context, out: OutputStream, parts: Set<String> = PARTS.keys, password: String = "") {
         KeyboardApp.of(c).saveAll()
-        ZipOutputStream(out).use { zip ->
+        ZipOutputStream(if (password.isEmpty()) out else Vault.seal(out, password)).use { zip ->
             zip.putNextEntry(ZipEntry(JSON)); zip.write(describe(c, parts).toString().toByteArray()); zip.closeEntry()
             for (root in rootsOf(parts)) File(c.filesDir, root).walkTopDown().filter { it.isFile }.forEach { f ->
                 zip.putNextEntry(ZipEntry(FILES + f.relativeTo(c.filesDir).path.replace(File.separatorChar, '/')))
@@ -83,7 +83,30 @@ object Backup {
      * Puts a backup back. Nothing of the app is touched until the whole file has been read and found sound. Returns the number of
      * settings restored; throws [Invalid] for a file that is not one of ours.
      */
-    fun restore(c: Context, input: InputStream): Int {
+    fun restore(c: Context, input: InputStream, password: String = ""): Int {
+        val buffered = java.io.BufferedInputStream(input)
+        if (!isSealed(buffered)) return restoreZip(c, buffered)
+        val plain = File(c.cacheDir, "restore.zip")
+        try {
+            buffered.skip(Vault.MARK.size.toLong())
+            Vault.open(buffered, password, plain)
+            return plain.inputStream().use { restoreZip(c, it) }
+        } finally {
+            plain.delete()
+        }
+    }
+
+    /** Whether the file asks for a password; [input] is left where it was. */
+    fun isSealed(input: java.io.BufferedInputStream): Boolean {
+        input.mark(Vault.MARK.size)
+        val head = ByteArray(Vault.MARK.size)
+        var n = 0
+        while (n < head.size) { val r = input.read(head, n, head.size - n); if (r < 0) break; n += r }
+        input.reset()
+        return head.contentEquals(Vault.MARK)
+    }
+
+    private fun restoreZip(c: Context, input: InputStream): Int {
         val tmp = File(c.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
         try {
             var json: JSONObject? = null

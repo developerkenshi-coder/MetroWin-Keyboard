@@ -143,6 +143,89 @@ class ImeTest {
         }
     }
 
+    @Test fun ctrlAndAltAreLetGoInANewField() {
+        val f = listOf("stickyCtrl", "stickyAlt").map { MetroWinIME::class.java.getDeclaredField(it).apply { isAccessible = true } }
+        f.forEach { it.setBoolean(ime, true) }
+        start()
+        f.forEach { assertFalse(it.getBoolean(ime)) }
+    }
+
+    @Test fun aDamagedDictionaryComesBackFromItsSafetyCopy() {
+        val dir = java.nio.file.Files.createTempDirectory("user").toFile()
+        val file = java.io.File(dir, "it.txt")
+        file.writeText("\u0000\u0000garbage")
+        java.io.File(file.path + ".bak").writeText("U\tciao\t3\n")
+        val user = com.metrowin.keyboard.engine.UserModel()
+        com.metrowin.keyboard.engine.LanguageEngine.readUser(file, user)
+        assertEquals(3, user.count("ciao"))
+    }
+
+    @Test fun aDeletedClipCanBeTakenBackOnce() {
+        val store = com.metrowin.keyboard.clipboard.ClipboardStore(java.nio.file.Files.createTempDirectory("clips").toFile(), { 10 })
+        store.addText("uno"); store.addText("due")
+        store.clear()
+        assertEquals(0, store.size())
+        store.undo()
+        assertEquals(2, store.size())
+        assertFalse(store.canUndo())
+    }
+
+    @Test fun errorsAreLoggedWithoutTheirMessage() {
+        ErrorLog.clear(app)
+        ErrorLog.add(app, IllegalStateException("la mia password"))
+        assertTrue(ErrorLog.read(app).contains("IllegalStateException"))
+        assertFalse(ErrorLog.read(app).contains("password"))
+    }
+
+    @Test fun aBracketGoesAroundTheSelection() {
+        type("ciao")
+        box.setSelection(0, box.length())
+        ime.onPopupText("(")
+        idle()
+        assertEquals("(ciao)", text)
+    }
+
+    @Test fun aTranslationThatReplacedTheTextCanBeUndone() {
+        type("ciao ")
+        val l = MetroWinIME::class.java.getDeclaredField("translateListener").apply { isAccessible = true }.get(ime) as com.metrowin.keyboard.ui.TranslatePanel.Listener
+        l.replace("hello", false)
+        idle()
+        assertEquals("hello", text)
+        ime.onSlot(Slot(app.getString(R.string.tr_undo), undo = true))
+        idle()
+        assertEquals("Ciao ".lowercase(), text.lowercase())
+    }
+
+    @Test fun bankAppsAreTypedInPrivately() {
+        assertTrue(app.rules.isPrivate("com.latuabancaperandroid"))
+        assertTrue(app.rules.isPrivate("com.revolut.revolut"))
+        assertFalse(app.rules.isPrivate("com.example"))
+        app.prefs.sp.edit().putBoolean(K.PRIVATE_BANKS, false).commit()
+        assertFalse(app.rules.isPrivate("com.revolut.revolut"))
+    }
+
+    @Test fun whatWasLearnedTodayCanBeForgotten() {
+        val root = java.nio.file.Files.createTempDirectory("files").toFile()
+        val file = java.io.File(java.io.File(root, "user").apply { mkdirs() }, "it.txt")
+        file.writeText("U\tieri\t1\n")
+        val engine = app.engine("it")
+        val user = com.metrowin.keyboard.engine.UserModel()
+        file.bufferedReader().use { user.read(it) }
+        val mine = com.metrowin.keyboard.engine.LanguageEngine(engine.layout, engine.dictionary, user, engine.blocklist, file)
+        user.learn(null, "oggi"); mine.save()
+        mine.forgetSince(java.time.LocalDate.now().toEpochDay())
+        assertEquals(1, user.count("ieri"))
+        assertEquals(0, user.count("oggi"))
+    }
+
+    @Test fun aBackupWithAPasswordOpensOnlyWithIt() {
+        val bytes = java.io.ByteArrayOutputStream()
+        com.metrowin.keyboard.backup.Backup.write(app, bytes, password = "segreta")
+        assertTrue(bytes.toByteArray().copyOf(5).contentEquals("MWKB1".toByteArray()))
+        assertThrows(Exception::class.java) { com.metrowin.keyboard.backup.Backup.restore(app, bytes.toByteArray().inputStream(), "sbagliata") }
+        assertTrue(com.metrowin.keyboard.backup.Backup.restore(app, bytes.toByteArray().inputStream(), "segreta") > 0)
+    }
+
     @Test fun codesAndLongNumbersAreListedWithOnlyTheirEnd() {
         val masked = com.metrowin.keyboard.clipboard.ClipKind::masked
         assertEquals("•••• 56", masked("123456"))

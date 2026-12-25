@@ -31,6 +31,11 @@ class VoiceInput(private val context: Context, private val prefs: Prefs, private
 
     val isActive get() = active
 
+    // A recogniser that says nothing at all would leave "listening" on the bar for ever.
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val silent = Runnable { if (active) { stop(); callbacks.onError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT) } }
+    private fun alive() { main.removeCallbacks(silent); if (active) main.postDelayed(silent, WAIT_MS) }
+
     fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     fun start(languageTag: String) {
@@ -46,6 +51,7 @@ class VoiceInput(private val context: Context, private val prefs: Prefs, private
     fun stop() {
         if (!active) return
         active = false
+        main.removeCallbacks(silent)
         recognizer?.runCatching { stopListening(); destroy() }
         recognizer = null
         callbacks.onListening(false)
@@ -63,17 +69,18 @@ class VoiceInput(private val context: Context, private val prefs: Prefs, private
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_MS)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_MS)
         }
+        alive()
         r.startListening(intent)
     }
 
-    private companion object { const val SILENCE_MS = 4000L }
+    private companion object { const val SILENCE_MS = 4000L; const val WAIT_MS = 10_000L }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onReadyForSpeech(params: Bundle?) = alive()
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onRmsChanged(rmsdB: Float) = alive()
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() {}
+        override fun onEndOfSpeech() = alive()
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onPartialResults(partialResults: Bundle?) {
