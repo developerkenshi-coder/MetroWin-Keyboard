@@ -35,7 +35,9 @@ class KeyboardApp : Application() {
     /** Forget loaded engines (after a dictionary import or a change of the blocked words); they are rebuilt on next use. */
     fun reloadEngines() { engines.values.forEach { it.save() }; engines.clear() }
 
-    fun saveAll() { engines.values.forEach { it.save() }; stats.save() }
+    fun saveEngines() { engines.values.forEach { it.save() } }
+
+    fun saveAll() { saveEngines(); stats.save() }
 
     fun clearLearned() {
         engines.values.forEach { it.user.clear() }

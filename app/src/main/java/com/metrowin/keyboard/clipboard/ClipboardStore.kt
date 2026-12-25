@@ -30,6 +30,15 @@ enum class ClipKind {
         private val iban = Regex("^[A-Z]{2}\\d{2}[A-Z0-9 ]{11,30}$")
         private val code = Regex("^\\d{4,8}$")
 
+        /** How a text is listed: codes, IBANs and card numbers show only their last digits. */
+        fun masked(text: String): String {
+            val t = text.trim()
+            val secret = when (of(t)) { CODE, IBAN -> true; else -> t.length <= 40 && card.matches(t) }
+            return if (secret) "•••• " + t.takeLast(if (t.length < 8) 2 else 4) else text
+        }
+
+        private val card = Regex("^\\d(?:[ -]?\\d){11,}$")
+
         fun of(text: String?): ClipKind? {
             val t = text?.trim() ?: return null
             if (t.isEmpty() || t.length > 120 || '\n' in t) return null

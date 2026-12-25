@@ -37,7 +37,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
     private val tabEdit = IconButton(context, null, context.getString(R.string.edit_tab_edit))
     private val tabQuick = IconButton(context, null, context.getString(R.string.edit_tab_quick))
     private val body = LinearLayout(context).apply { orientation = VERTICAL }
-    private val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(body) }
+    private val scroll = ScrollView(context).apply { showsMore(); addView(body) }
     private val tiles = ArrayList<Pair<PanelAction, TextView>>()
 
     private val editActions = listOf(
@@ -97,7 +97,7 @@ class EditPanel(context: Context) : LinearLayout(context) {
         v.text = listener?.labelOf(a.id) ?: a.label
         v.background = GradientDrawable().apply {
             setColor(when { header -> 0; on == true -> c.accent; else -> c.key })
-            cornerRadius = dp(maxOf(c.cornerDp, 3f))
+            cornerRadius = dp(maxOf(c.cornerDp, 4f))
         }
         v.setTextColor(when { header -> c.accent; on == true -> c.onAccent; else -> c.text })
     }

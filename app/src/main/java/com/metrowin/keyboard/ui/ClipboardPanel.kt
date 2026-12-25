@@ -224,7 +224,7 @@ class ClipboardPanel(context: Context, private val store: ClipboardStore, privat
             } else {
                 h.thumb.visibility = View.GONE
                 // Three lines show a few hundred letters at most: laying out all of a 20,000-letter item for them is wasted work.
-                h.text.text = item.text?.take(PREVIEW)
+                h.text.text = item.text?.take(PREVIEW)?.let { if (expanded == item.id) it else ClipKind.masked(it) }
             }
             fillActions(h, item, kind)
             h.card.setOnClickListener {
@@ -280,9 +280,9 @@ class ClipResults(context: Context) : FrameLayout(context) {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             val tv = holder.itemView as TextView
             val item = items[position]
-            tv.text = item.text?.take(PREVIEW)
+            tv.text = item.text?.take(PREVIEW)?.let(ClipKind::masked)
             tv.setTextColor(colors?.text ?: 0xFFFFFFFF.toInt())
-            tv.background = GradientDrawable().apply { setColor(this@ClipResults.colors?.key ?: 0x33FFFFFF); cornerRadius = dp(6f) }
+            tv.background = GradientDrawable().apply { setColor(this@ClipResults.colors?.key ?: 0x33FFFFFF); cornerRadius = dp(maxOf(this@ClipResults.colors?.cornerDp ?: 4f, 4f)) }
             tv.setOnClickListener { onPick?.invoke(item) }
         }
     }

@@ -27,12 +27,12 @@ class TutorialPanel(context: Context) : LinearLayout(context) {
         orientation = VERTICAL
         val top = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(back, LayoutParams(dp(64f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
-        title.typeface = Fonts.light(context); title.textSize = 24f; title.setPadding(dp(8f).toInt(), 0, 0, 0)
+        title.typeface = Fonts.semibold(context); title.textSize = 16f; title.setPadding(dp(8f).toInt(), 0, 0, 0)
         top.addView(title, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50f).toInt()))
+        addView(top, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
         body.typeface = Fonts.regular(context); body.textSize = 15f; body.setLineSpacing(0f, 1.15f)
         body.setPadding(dp(16f).toInt(), dp(4f).toInt(), dp(16f).toInt(), dp(4f).toInt())
-        addView(ScrollView(context).apply { addView(body) }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(ScrollView(context).apply { showsMore(); addView(body) }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val bottom = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bottom.addView(prev, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         counter.gravity = Gravity.CENTER; counter.textSize = 14f
@@ -59,7 +59,7 @@ class TutorialPanel(context: Context) : LinearLayout(context) {
         if (i !in Tutorial.pages.indices) return
         index = i
         val page = Tutorial.pages[i]
-        title.text = context.getString(page.title).lowercase()
+        title.text = context.getString(page.title)
         body.text = context.getString(page.body)
         counter.text = context.getString(R.string.tutorial_counter, i + 1, Tutorial.pages.size)
         prev.alpha = if (i == 0) 0.3f else 1f; next.alpha = if (i == Tutorial.pages.lastIndex) 0.3f else 1f

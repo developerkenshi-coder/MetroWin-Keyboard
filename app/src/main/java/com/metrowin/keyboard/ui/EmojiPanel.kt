@@ -90,6 +90,8 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
     private val starts = HashMap<EmojiCategory, Int>()
     private val tabs = LinearLayout(context).apply { orientation = HORIZONTAL }
     private val tabViews = HashMap<EmojiCategory, IconButton>()
+    // Up to 13 categories: each keeps a width that a finger can hit, and the row slides.
+    private val tabScroll = android.widget.HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(24f).toInt()) }
     private val back = IconButton(context, null, "ABC")
     private val search = IconButton(context, Icon.SEARCH)
     private val delete = IconButton(context, Icon.BACKSPACE)
@@ -111,10 +113,11 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
         })
         addView(grid, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val bar = LinearLayout(context).apply { orientation = HORIZONTAL }
-        bar.addView(back, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.4f))
-        bar.addView(search, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.1f))
-        bar.addView(tabs, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 8f))
-        bar.addView(delete, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.2f))
+        tabScroll.addView(tabs, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        bar.addView(back, LayoutParams(dp(64f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        bar.addView(search, LayoutParams(dp(44f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        bar.addView(tabScroll, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        bar.addView(delete, LayoutParams(dp(52f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44f).toInt()))
         back.onClick = { listener?.onBack() }
         search.onClick = { listener?.onSearch() }
@@ -162,7 +165,7 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
             val b = IconButton(context, null, cat.tab)
             b.colors = colors
             b.onClick = { scrollTo(cat) }
-            tabs.addView(b, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            tabs.addView(b, LayoutParams(dp(42f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
             tabViews[cat] = b
         }
         highlight(current)
@@ -171,6 +174,7 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
     private fun highlight(cat: EmojiCategory) {
         current = cat
         tabViews.forEach { (k, v) -> if (v.highlighted != (k == cat)) { v.highlighted = k == cat; v.invalidate() } }
+        tabViews[cat]?.let { v -> tabScroll.post { tabScroll.smoothScrollTo(v.left - (tabScroll.width - v.width) / 2, 0) } }
     }
 
     private fun scrollTo(cat: EmojiCategory) {

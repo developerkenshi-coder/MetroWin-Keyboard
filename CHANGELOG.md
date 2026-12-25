@@ -1,5 +1,25 @@
 # Changelog
 
+## 26.3.4S
+
+- **Fix:** emoji, translation, GIFs, clipboard, editing panel and tutorial no longer stop working (keys gone, nothing in their place) after the phone changes theme, rotation or font size.
+- **Fix:** GIFs, clipboard, editing panel and tutorial are as tall as the keyboard, no more (the GIF panel could cover the whole screen).
+- **Fix:** the GIF search strip shows small GIFs side by side, not one as wide as the screen.
+- **Fix:** GIFs no longer stay broken after leaving a field during a GIF search.
+- **Fix:** suggestions and swipe no longer wait for the update check on a slow network, or for another app to hand over a copied picture.
+- **Nothing cut or covered:** the key preview and the accents of the top row rise over the bar instead of covering the key; the editing panel and the tutorial show that there is more below; the chosen GIF category is always whole.
+- **Animations:** panels rise in and the keys fade back, pages and languages change with a short fade, the key preview and the accents grow out of the key, GIFs fade in as they load. All off with Android's "remove animations".
+- **Sturdier:** an error while opening a panel gives the keys back, and an error in background work no longer closes the keyboard.
+- **Fix:** Ctrl and Alt from the editing panel no longer stay held in the next field.
+- Emoji categories are wide enough to touch; their row slides.
+- The Translate buttons stay readable when they cannot be used yet.
+- A panel also takes the room of the empty suggestion bar.
+- A failed update check is tried again after an hour, not at every opening.
+- Dictionaries are saved in the background.
+- Codes, IBANs and card numbers in the clipboard show only their last digits; hold the card to see them.
+- Same header height, ABC width, title style and corners in every panel.
+
+
 ## 26.3.3S
 
 - **Updates you can see:** the keyboard has no leave to post notifications, so a new version went unnoticed. Now, when the keyboard opens and a newer version is found, a line on the suggestion bar says so for a few seconds (at most once every 6 hours, never in password fields); a tap opens the app, where the update tile is at the top. If the 12-hour check is overdue, the keyboard looks for the update itself when it opens.

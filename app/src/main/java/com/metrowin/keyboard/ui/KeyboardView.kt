@@ -139,6 +139,7 @@ class KeyboardView(context: Context) : View(context) {
         var lineDone = false
         var cursorRun = 0
         var longRun: Runnable? = null
+        var popupTime = 0L
         val downTime = SystemClock.uptimeMillis()
         var repeat: Runnable? = null
         val path = ArrayList<SwipePoint>()
@@ -184,7 +185,7 @@ class KeyboardView(context: Context) : View(context) {
 
     // --- configuration ----------------------------------------------------------------------------------------------
 
-    fun setPage(p: KeyboardPage) { page = p; layoutKeys(); requestLayout(); invalidate(); a11y.invalidateRoot() }
+    fun setPage(p: KeyboardPage) { if (page != null) appear(from = 0.4f, ms = 90); page = p; layoutKeys(); requestLayout(); invalidate(); a11y.invalidateRoot() }
     fun setColors(c: KeyboardColors) { if (colors == c) return; colors = c; invalidate() }
     fun setShift(state: Int) { if (shift != state) { shift = state; invalidate() } }
     fun setLanguageName(name: String) { languageName = name; invalidate() }
@@ -356,14 +357,22 @@ class KeyboardView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val c = colors ?: return
         val p = page ?: return
+        // The preview and the long-press bar may rise above the view (over the suggestion bar); everything else stays inside.
+        val inside = canvas.save()
+        canvas.clipRect(0, 0, width, height)
         drawBackground(canvas, c)
         val corner = dp(c.cornerDp)
         for (k in p.keys) drawKey(canvas, k, c, corner)
+        canvas.restoreToCount(inside)
         drawPopup(canvas, c)
         drawPreview(canvas, c)
+        canvas.clipRect(0, 0, width, height)
         drawTrail(canvas, c)
         drawTask(canvas, c)
     }
+
+    /** How much room there is above the keys, inside the keyboard window: the bar and what is between. */
+    private fun headroom() = (top + ((parent as? View)?.top ?: 0)).toFloat()
 
     private fun drawBackground(canvas: Canvas, c: KeyboardColors) {
         canvas.drawColor(c.background)
@@ -438,15 +447,29 @@ class KeyboardView(context: Context) : View(context) {
             val k = p.key ?: continue
             if (k.type != KeyType.CHAR || p.popupKey != null || p.swiping || k.label.isEmpty()) continue
             if (!previewDigits && !k.label[0].isLetter()) continue
-            val w = maxOf(k.width * 1.35f, dp(52f)); val h = k.height * 1.3f
+            val w = maxOf(k.width * 1.35f, dp(52f))
+            val (top, h) = above(k.top, k.height * 1.3f, headroom(), dp(2f), dp(40f))
             var left = k.centerX - w / 2f
             left = left.coerceIn(0f, maxOf(0f, width - w))
-            val top = maxOf(0f, k.top - h - dp(4f))
+            val s = grow(p.downTime, 70f, 0.8f)
+            canvas.save(); canvas.scale(s, s, k.centerX, top + h)
             rect.set(left, top, left + w, top + h)
             keyPaint.color = c.accent
             canvas.drawRect(rect, keyPaint)
             val label = if (shift != 0) k.label.uppercase() else k.label
             drawLabel(canvas, label, rect.centerX(), rect.centerY(), h * 0.55f, c.onAccent, false)
+            canvas.restore()
+        }
+    }
+
+    internal companion object {
+        /**
+         * Where something [wanted] high goes so that it sits above a key at [keyTop] without covering it, going up to [headroom] past the
+         * top of the view: gives its top and its height (made lower when there is not room enough, but never under [min]).
+         */
+        fun above(keyTop: Float, wanted: Float, headroom: Float, gap: Float, min: Float): Pair<Float, Float> {
+            val h = minOf(wanted, maxOf(keyTop + headroom - gap, min))
+            return maxOf(-headroom, keyTop - h - gap) to h
         }
     }
 
@@ -460,8 +483,7 @@ class KeyboardView(context: Context) : View(context) {
         val reversed = k.centerX > width * 0.6f
         var left = if (reversed) k.centerX + itemW / 2f - total else k.centerX - itemW / 2f
         left = left.coerceIn(0f, maxOf(0f, width - total))
-        val h = k.height * 1.05f
-        val top = maxOf(0f, k.top - h - dp(2f))
+        val (top, h) = above(k.top, k.height * 1.05f, headroom(), dp(2f), dp(40f))
         return floatArrayOf(left, top, itemW, h, if (reversed) 1f else 0f)
     }
 
@@ -472,6 +494,8 @@ class KeyboardView(context: Context) : View(context) {
             val left = g[0]; val top = g[1]; val itemW = g[2]; val h = g[3]
             val reversed = g[4] == 1f
             val total = itemW * k.popups.size
+            val grown = grow(p.popupTime, 90f, 0.6f)
+            canvas.save(); canvas.scale(grown, grown, k.centerX, top + h)
             rect.set(left, top, left + total, top + h)
             keyPaint.color = c.popup
             val corner = dp(maxOf(c.cornerDp, 6f))
@@ -486,7 +510,16 @@ class KeyboardView(context: Context) : View(context) {
                 val shown = if (shift != 0) s.uppercase() else s
                 drawLabel(canvas, shown, x + itemW / 2f, top + h / 2f, h * 0.45f, if (i == p.popupIndex) c.onAccent else c.text, false)
             }
+            canvas.restore()
         }
+    }
+
+    /** The size, from [from] to 1, of something that appeared at [since] and takes [ms]; redraws until it is there. */
+    private fun grow(since: Long, ms: Float, from: Float): Float {
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) return 1f
+        val t = ((SystemClock.uptimeMillis() - since) / ms).coerceIn(0f, 1f)
+        if (t < 1f) postInvalidateOnAnimation()
+        return from + (1f - from) * t
     }
 
     private fun drawTrail(canvas: Canvas, c: KeyboardColors) {
@@ -606,7 +639,7 @@ class KeyboardView(context: Context) : View(context) {
             if (k.type == KeyType.SYMBOLS) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); listener?.onFunction(Key(KeyType.EMOJI), false); return }
             if (k.type == KeyType.SPACE && taskItems.isNotEmpty()) { openTask(p); return }
             if (k.type == KeyType.SPACE) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); listener?.onFunction(Key(KeyType.LANGUAGE), false); return }
-            p.popupKey = k; p.popupIndex = 0
+            p.popupKey = k; p.popupIndex = 0; p.popupTime = SystemClock.uptimeMillis()
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             invalidate()
         }

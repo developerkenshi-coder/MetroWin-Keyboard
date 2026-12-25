@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -64,6 +65,7 @@ import com.metrowin.keyboard.ui.ClipResults
 import com.metrowin.keyboard.ui.MiniField
 import com.metrowin.keyboard.ui.TranslatePanel
 import com.metrowin.keyboard.ui.TutorialPanel
+import com.metrowin.keyboard.ui.appear
 import com.metrowin.keyboard.ui.EmojiPanel
 import com.metrowin.keyboard.ui.EmojiResults
 import com.metrowin.keyboard.ui.GifPanel
@@ -102,7 +104,12 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private val pool = Executors.newSingleThreadExecutor()
 
     /** Where suggestions and swipes are computed. Tests replace it with one that runs at once. */
-    internal var worker: java.util.concurrent.Executor = pool
+    internal var worker: java.util.concurrent.Executor = guarded(pool)
+
+    /** A mistake in one piece of background work loses that answer only, not the whole keyboard. */
+    internal fun guarded(inner: java.util.concurrent.Executor) = java.util.concurrent.Executor { task ->
+        inner.execute { try { task.run() } catch (e: Exception) { Log.w(TAG, "background work failed", e) } }
+    }
     private val prefs get() = app.prefs
 
     // views
@@ -222,15 +229,18 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     override fun onCreateInputView(): View {
         val ctx = this
+        // Android builds the view again on a change of theme, rotation, font...: the panels of the old one are not in the new one.
+        dropPanels()
+        gifSearching = false; emojiSearching = false; mini = null
         val kb = KeyboardView(ctx).also { it.listener = this }
         val bar = SuggestionBar(ctx).also { it.listener = this }
         emojiResults = EmojiResults(ctx).also { it.onPick = { e -> emojiListener.onEmoji(e) } }
         clipResults = ClipResults(ctx).also { it.onPick = { item -> clipListener2.onPaste(item); exitMini() } }
         miniField = MiniField(ctx)
-        val frame = FrameLayout(ctx)
+        val frame = FrameLayout(ctx).apply { clipChildren = false } // the key preview rises over the bar
         frame.addView(kb, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val strip = FrameLayout(ctx).apply { visibility = View.GONE }
-        val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
         root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val actionRow = com.metrowin.keyboard.ui.ActionRow(ctx).also { it.visibility = View.GONE; it.onAction = { id -> if (id == "edit") onTool(Tool.EDIT) else editListener.onAction(id) } }
         root.addView(actionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * 38).toInt()))
@@ -267,7 +277,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         super.onStartInputView(info, restarting)
         classify(info)
         AdaptiveColor.keyboardShown = true
-        gifSearching = false; gifQuery.setLength(0)
+        stickyCtrl = false; stickyAlt = false
+        // Also ends a GIF search, which puts its panel back with the others.
         showPanel(Panel.NONE)
         page = if (field == Field.NUMBER || field == Field.PHONE) Page.NUMBERS else Page.LETTERS
         applyAll()
@@ -280,6 +291,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     private var updateNotice = false
+    private var updateTried = 0L
 
     /**
      * A new version is found by the check every 12 hours (or here, when it is overdue) and the keyboard has no leave to post notifications:
@@ -288,7 +300,11 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private fun offerUpdate() {
         if (field == Field.PASSWORD || panel != Panel.NONE) return
         val now = System.currentTimeMillis()
-        if (prefs.updateAuto && now - prefs.updateLast > com.metrowin.keyboard.update.Updates.EVERY_MS) pool.execute { runCatching { com.metrowin.keyboard.update.Updates.check(applicationContext) } }
+        if (prefs.updateAuto && now - prefs.updateLast > com.metrowin.keyboard.update.Updates.EVERY_MS && now - updateTried > 60 * 60 * 1000) {
+            updateTried = now // a failed check is tried again in an hour, not at every opening
+            // A thread of its own: on a bad network the check must not hold up the suggestions and the swipes, which share [pool].
+            Thread { runCatching { com.metrowin.keyboard.update.Updates.check(applicationContext) } }.start()
+        }
         val r = com.metrowin.keyboard.update.Updates.pending(this) ?: return
         if (now - prefs.updateNoticed < 6L * 60 * 60 * 1000) return
         prefs.updateNoticed = now
@@ -309,7 +325,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         finishComposingQuietly()
         voice.stop()
         emoji?.dismissPopup()
-        app.saveAll()
+        // The statistics stay here (they change on this thread); the dictionaries are written in the background.
+        app.stats.save()
+        worker.execute { app.saveEngines() }
     }
 
     override fun onFinishInput() {
@@ -1281,12 +1299,30 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         f.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
+    /** Forgets every panel: the next opening builds it again. */
+    private fun dropPanels() {
+        emoji?.dismissPopup()
+        for (v in listOf(emoji, clipboardPanel, gifPanel, translatePanel, tutorialPanel, editPanel)) (v?.parent as? ViewGroup)?.removeView(v)
+        emoji = null; clipboardPanel = null; gifPanel = null; translatePanel = null; tutorialPanel = null; editPanel = null
+        panel = Panel.NONE
+    }
+
+    /** A panel that fails to open gives the keys back, instead of leaving an empty space or closing the keyboard. */
     private fun showPanel(p: Panel) {
+        try { showPanelNow(p) } catch (e: Exception) {
+            Log.e(TAG, "panel $p failed", e)
+            dropPanels()
+            showPanelNow(Panel.NONE)
+        }
+    }
+
+    private fun showPanelNow(p: Panel) {
         ensurePanel(p)
         exitMini()
         exitEmojiSearch()
+        val changed = p != panel
         panel = p
-        if (p != Panel.GIF) { exitGifSearch(); strip?.removeAllViews(); strip?.visibility = View.GONE }
+        exitGifSearch(); strip?.removeAllViews(); strip?.visibility = View.GONE
         if (p != Panel.NONE) { bar?.closeTools(); bar?.setStatus(null) }
         keyboard?.visibility = if (p == Panel.NONE) View.VISIBLE else View.INVISIBLE
         translatePanel?.visibility = if (p == Panel.TRANSLATE) View.VISIBLE else View.GONE
@@ -1295,13 +1331,18 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         emoji?.visibility = if (p == Panel.EMOJI) View.VISIBLE else View.GONE
         clipboardPanel?.visibility = if (p == Panel.CLIPBOARD) View.VISIBLE else View.GONE
         gifPanel?.visibility = if (p == Panel.GIF) View.VISIBLE else View.GONE
+        // As tall as the keyboard, never more: the panel takes its place and nothing else.
+        // The bar has nothing to show above a panel: the panel takes its room too. It stays while the microphone is on, which it says.
+        bar?.visibility = if (p == Panel.NONE || voice.isActive) View.VISIBLE else View.GONE
+        val h = (keyboard?.measuredHeight ?: 0) + (bar?.takeIf { it.visibility == View.GONE }?.measuredHeight ?: 0)
+        val shown: View? = when (p) { Panel.EMOJI -> emoji; Panel.CLIPBOARD -> clipboardPanel; Panel.GIF -> gifPanel; Panel.TRANSLATE -> translatePanel; Panel.TUTORIAL -> tutorialPanel; Panel.EDIT -> editPanel; Panel.NONE -> null }
+        shown?.let { v ->
+            // A panel that ended up anywhere else comes back: it can never be "open" and not on screen.
+            if (v.parent !== frame) { (v.parent as? ViewGroup)?.removeView(v); frame?.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
+            if (h > 0 && v.layoutParams.height != h) v.layoutParams = v.layoutParams.apply { height = h }
+        }
         when (p) {
-            Panel.EMOJI -> {
-                // As tall as the keyboard, never more: the panel takes its place and nothing else.
-                val h = keyboard?.measuredHeight ?: 0
-                emoji?.let { v -> if (h > 0 && v.layoutParams.height != h) { v.layoutParams = v.layoutParams.apply { height = h } } }
-                emoji?.open(emojiRanked(), favorites(), customEmoticons())
-            }
+            Panel.EMOJI -> emoji?.open(emojiRanked(), favorites(), customEmoticons())
             Panel.CLIPBOARD -> { clipBadge = false; bar?.setBadge(false); clipboardPanel?.refresh() }
             Panel.TRANSLATE -> translatePanel?.open()
             Panel.EDIT -> editPanel?.open()
@@ -1309,6 +1350,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             Panel.GIF -> { gifPanel?.setLanguage(currentLayout().locale.language); gifPanel?.openFresh() }
             Panel.NONE -> {}
         }
+        if (changed) { if (shown != null) shown.appear(fromY = resources.displayMetrics.density * 24) else keyboard?.appear(ms = 120) }
         updateActionRow()
         if (p == Panel.NONE) updateSuggestions()
     }
@@ -1587,7 +1629,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             if (!prefs.clipboardImages) return
             val mime = desc.getMimeType(0)
             val ext = mime.substringAfter('/', "img").substringBefore('+')
-            worker.execute { runCatching { contentResolver.openInputStream(uri)?.let { app.clipboard.addImage(it, ext) } } }
+            // A thread of its own: the picture comes from another app, which may never answer.
+            Thread { runCatching { contentResolver.openInputStream(uri)?.let { app.clipboard.addImage(it, ext) } } }.start()
             return
         }
         val text = runCatching { item.coerceToText(this) }.getOrNull()?.toString().orEmpty()
@@ -1889,4 +1932,6 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val info = currentInputEditorInfo ?: return false
         return (currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0) != 0
     }
+
+    private companion object { const val TAG = "MetroWinIME" }
 }

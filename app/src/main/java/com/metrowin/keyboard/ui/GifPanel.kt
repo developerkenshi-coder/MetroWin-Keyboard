@@ -63,6 +63,11 @@ class GifPanel(context: Context, private val repo: GifRepository, private val im
         addView(list, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         message.gravity = Gravity.CENTER; message.textSize = 14f; message.setPadding(dp(16f).toInt(), dp(8f).toInt(), dp(16f).toInt(), dp(8f).toInt())
         addView(message, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // The chosen chip is never left cut at the edge.
+        chips.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val on = chips.findViewWithTag<android.view.View>(active) ?: return@addOnLayoutChangeListener
+            chipsScroll.scrollTo((on.right + dp(3f).toInt() - chipsScroll.width).coerceAtLeast(0), 0)
+        }
         back.onClick = { listener?.onBack() }
         search.onClick = { listener?.onSearch() }
         message.setOnClickListener { if (repo.problem() != null) listener?.onOpenSettings() }
@@ -85,6 +90,7 @@ class GifPanel(context: Context, private val repo: GifRepository, private val im
         strip = on
         header.visibility = if (on) GONE else VISIBLE
         list.layoutManager = if (on) LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false) else GridLayoutManager(context, 3)
+        list.recycledViewPool.clear() // a cell has the width of the layout it was made for: none is carried over
         adapter.notifyDataSetChanged()
     }
 
@@ -97,7 +103,7 @@ class GifPanel(context: Context, private val repo: GifRepository, private val im
         for ((key, name) in all) {
             val on = key == active
             val tv = TextView(context).apply {
-                text = name; textSize = 14f; gravity = Gravity.CENTER; setTextColor(if (on) c.onAccent else c.text)
+                tag = key; text = name; textSize = 14f; gravity = Gravity.CENTER; setTextColor(if (on) c.onAccent else c.text)
                 setPadding(dp(14f).toInt(), 0, dp(14f).toInt(), 0)
                 background = GradientDrawable().apply { setColor(if (on) c.accent else c.key); cornerRadius = dp(18f) }
                 setOnClickListener {
@@ -180,8 +186,9 @@ class GifPanel(context: Context, private val repo: GifRepository, private val im
             star.setTextColor(colors?.accent ?: 0xFFFFFFFF.toInt())
             iv.setBackgroundColor(colors?.key ?: 0x33FFFFFF)
             iv.setImageBitmap(null)
+            iv.animate().cancel(); iv.alpha = 1f
             iv.tag = item.previewUrl
-            images.load(item.previewUrl, 260, { iv.tag != item.previewUrl }) { bmp -> if (iv.tag == item.previewUrl) iv.setImageBitmap(bmp) }
+            images.load(item.previewUrl, 260, { iv.tag != item.previewUrl }) { bmp -> if (iv.tag == item.previewUrl) { iv.setImageBitmap(bmp); iv.appear(ms = 120) } }
             cell.setOnClickListener { listener?.onGif(item) }
             cell.setOnLongClickListener {
                 val now = listener?.onToggleFavorite(item) == true

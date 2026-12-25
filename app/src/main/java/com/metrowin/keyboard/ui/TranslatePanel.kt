@@ -84,7 +84,7 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
     init {
         orientation = VERTICAL
         val top = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(back, LayoutParams(dp(60f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+        top.addView(back, LayoutParams(dp(64f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
         for (t in listOf(srcBtn, tgtBtn)) { t.gravity = Gravity.CENTER; t.textSize = 15f; t.maxLines = 1; t.typeface = Fonts.semibold(context); t.ellipsize = android.text.TextUtils.TruncateAt.END; t.setPadding(dp(8f).toInt(), 0, dp(8f).toInt(), 0) }
         top.addView(srcBtn, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         top.addView(swap, LayoutParams(dp(44f).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
@@ -152,14 +152,14 @@ class TranslatePanel(context: Context, private val translator: Translator, priva
     private fun label(t: TextView) { t.textSize = 10.5f; t.typeface = Fonts.semibold(context); t.letterSpacing = 0.06f }
 
     private fun card(c: KeyboardColors, accentBar: Boolean) = GradientDrawable().apply {
-        setColor(c.key); cornerRadius = dp(maxOf(c.cornerDp, 5f))
+        setColor(c.key); cornerRadius = dp(maxOf(c.cornerDp, 4f))
         if (accentBar) setStroke(dp(1.5f).toInt(), c.accent)
     }
 
     private fun button(v: TextView, c: KeyboardColors, filled: Boolean) {
-        v.background = GradientDrawable().apply { setColor(if (filled) c.accent else c.key); cornerRadius = dp(maxOf(c.cornerDp, 5f)) }
-        v.setTextColor(if (filled) c.onAccent else c.text)
-        v.alpha = if (translated) 1f else 0.4f
+        // Not yet usable: no accent and the quieter text colour, still readable (a see-through button was not).
+        v.background = GradientDrawable().apply { setColor(if (filled && translated) c.accent else c.key); cornerRadius = dp(maxOf(c.cornerDp, 4f)) }
+        v.setTextColor(when { !translated -> c.subtle; filled -> c.onAccent; else -> c.text })
     }
 
     private fun chip(v: TextView, c: KeyboardColors, on: Boolean) {

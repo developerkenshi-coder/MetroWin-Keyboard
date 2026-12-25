@@ -18,7 +18,7 @@ class LanguageEngine(
     val swipe = SwipeDecoder(dictionary, user) { blocklist.contains(it) }
 
     /** Writes what was learned to the phone's storage, if anything changed. */
-    fun save() {
+    @Synchronized fun save() {
         if (!user.dirty) return
         runCatching {
             userFile.parentFile?.mkdirs()
