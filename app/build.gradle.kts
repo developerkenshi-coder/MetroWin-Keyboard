@@ -14,8 +14,8 @@ android {
         applicationId = "com.metrowin.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "26.3.6S"
+        versionCode = 15
+        versionName = "27.1S"
     }
 
     // The key of the official release comes from keystore.properties in the root of the project (never committed): storeFile,

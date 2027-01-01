@@ -1,0 +1,3 @@
+Panels no longer stop working after a theme or rotation change.
+New: lock for clipboard and words, backup password, private typing in bank apps, undo, diagnostics, animations and a cleaner look.
+Also new, in About: report a bug by mail with the log attached, MetroGram among the projects, and a Ko-fi page.

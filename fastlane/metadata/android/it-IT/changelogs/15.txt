@@ -1,0 +1,3 @@
+I pannelli non smettono più di funzionare dopo un cambio di tema o rotazione.
+Novità: blocco appunti e parole, backup con password, scrittura privata nelle app bancarie, annulla, diagnostica, animazioni e grafica più pulita.
+Nuove anche in Info: segnalazione bug via mail con il log allegato, MetroGram tra i progetti e la pagina Ko-fi.

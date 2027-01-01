@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon of MetroGram: its paper plane on its blue, the part an adaptive icon shows (72 of 108 dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <path android:fillColor="#1BA1E2" android:pathData="M0,0H72V72H0Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M10,36L64,12L36,44Z" />
+    <path android:fillColor="#CCFFFFFF" android:pathData="M36,44L64,12L46,62Z" />
+    <path android:fillColor="#99FFFFFF" android:pathData="M36,44L40,56L46,62Z" />
+</vector>

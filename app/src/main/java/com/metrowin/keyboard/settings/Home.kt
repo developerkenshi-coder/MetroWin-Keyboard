@@ -54,7 +54,9 @@ object Home {
     )
     val about = listOf(
         screen("About", R.string.screen_about, R.string.screen_about_summary),
+        screen("Bug", R.string.screen_bug, R.string.screen_bug_summary),
         screen("Projects", R.string.screen_projects, R.string.screen_projects_summary),
+        screen("Tip", R.string.screen_tip, R.string.screen_tip_summary),
     )
     val all get() = (settings + about).map { it.fragment }
 }

@@ -1,12 +1,14 @@
 # Changelog
 
-## 26.3.6S
+## 27.1S
+
+- **Bug ticket report** (About): write what went wrong and a mail to the author is ready, with the log of the app attached. You read it and send it.
+- **Other projects:** MetroGram, the Telegram client in the style of Windows Phone.
+- **Tip** (About): the author's Ko-fi page, and a thank-you from his cat.
 - Typing is private in bank and payment apps (can be turned off).
 - Forget what was learned and copied today or in the last 7 days.
 - A backup can be closed with a password.
 - The clipboard and the learned words can be locked with the phone's own check.
-
-## 26.3.5S
 - A safety copy of the learned words is used when the file is damaged.
 - About > Diagnostics: version, last errors (no typed text), share, restart the keyboard.
 - A deletion in the clipboard can be undone while the panel is open.
@@ -18,9 +20,6 @@
 - Edit panel: add the selected word, or the one at the cursor, to the dictionary.
 - Typing settings: clear the recent emoji.
 - Panels make room for large system text.
-
-## 26.3.4S
-
 - **Fix:** emoji, translation, GIFs, clipboard, editing panel and tutorial no longer stop working (keys gone, nothing in their place) after the phone changes theme, rotation or font size.
 - **Fix:** GIFs, clipboard, editing panel and tutorial are as tall as the keyboard, no more (the GIF panel could cover the whole screen).
 - **Fix:** the GIF search strip shows small GIFs side by side, not one as wide as the screen.
@@ -37,7 +36,6 @@
 - Dictionaries are saved in the background.
 - Codes, IBANs and card numbers in the clipboard show only their last digits; hold the card to see them.
 - Same header height, ABC width, title style and corners in every panel.
-
 
 ## 26.3.3S
 

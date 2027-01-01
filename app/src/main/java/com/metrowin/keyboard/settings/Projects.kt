@@ -35,6 +35,11 @@ class ProjectsFragment : Fragment() {
             listOf(R.drawable.proj_launcher_1, R.drawable.proj_launcher_2, R.drawable.proj_launcher_3, R.drawable.proj_launcher_4), 260f,
             R.string.project_open_github, "https://github.com/developerkenshi-coder/MetroWinLauncher",
         ),
+        Project(
+            R.drawable.proj_metrogram_icon, R.string.project_metrogram_title, R.string.project_metrogram_desc,
+            listOf(R.drawable.proj_metrogram_1, R.drawable.proj_metrogram_2, R.drawable.proj_metrogram_3, R.drawable.proj_metrogram_4), 260f,
+            R.string.project_open_github, "https://github.com/developerkenshi-coder/MetroGram-Project",
+        ),
     )
     private val closed = listOf(
         Project(

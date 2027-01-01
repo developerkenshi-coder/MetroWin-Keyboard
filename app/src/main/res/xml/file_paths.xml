@@ -6,4 +6,6 @@
     <cache-path name="update" path="update/" />
     <!-- Pictures saved in the clipboard history -->
     <files-path name="clipboard" path="clipboard/" />
+    <!-- The log attached to a bug ticket -->
+    <cache-path name="shared" path="shared/" />
 </paths>

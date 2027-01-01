@@ -2,4 +2,5 @@
 <resources>
     <item name="header_title" type="id" />
     <item name="preview_holder" type="id" />
+    <item name="bug_field" type="id" />
 </resources>

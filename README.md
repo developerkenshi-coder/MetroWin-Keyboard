@@ -15,7 +15,7 @@
 
 <p align="center"><b>English</b> · <a href="README.it.md">Italiano</a></p>
 
-<p align="center"><a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#privacy-and-permissions">Privacy</a> · <a href="#metrowin-launcher">Launcher</a> · <a href="#build-from-source">Build</a> · <a href="#contributing">Contribute</a></p>
+<p align="center"><a href="#install">Install</a> · <a href="#features">Features</a> · <a href="#privacy-and-permissions">Privacy</a> · <a href="#metrowin-launcher">Launcher</a> · <a href="#build-from-source">Build</a> · <a href="#contributing">Contribute</a> · <a href="#support-the-project">Support</a></p>
 
 <p align="center">Free software. No ads, no analytics, no trackers: what you type stays on your phone.</p>
 
@@ -58,12 +58,13 @@ Android 8.0 (API 26) or newer.
 - **Symbols like Gboard**: three pages (numbers and common signs; maths, currencies and marks; quotes, fractions and the rest), with the currency of your language where the dollar is (€, £, zł, Kč, kr, lei, ₺, ₽, ₴, ₪). Hold the symbols key to open the emoji instead, and the emoji key can be removed to lengthen the space bar.
 - A colour preview of the key you press, as on Windows Phone.
 - Correction that **Backspace undoes** and learns from (smart: it weighs where your finger landed, the words around it and what you undid before; it offers a missing space), accent fixing, completion, next-word and phrase prediction, offensive words blocked (plus your own list).
-- Learns from you, **on the phone only**; never in password fields; exportable and erasable.
+- Learns from you, **on the phone only**; never in password fields; exportable and erasable, also only today or the last 7 days.
+- **Private in bank and payment apps**: recognised by name, nothing is learned or kept there (can be switched off).
 
 ### 🧰 Tools
 
 One tap from the bar. **SpaceTask**: hold the space bar and the tools rise out of it with an animation; slide to one without lifting the finger and let go. (With SpaceTask off, the three dots open the toolbox.) A **quick button** goes straight to the clipboard (or any tool you choose), with a dot when something new was copied.
-- **Clipboard** history with a limit you choose, pinned items and **pictures**.
+- **Clipboard** history with a limit you choose, pinned items and **pictures**; with the learned words, it can be locked with the phone's own check.
 - **Translate** the field, or what you just copied (handy for messages you received), between 40 languages. Google by default; Google Cloud, DeepL, LibreTranslate or MyMemory can be chosen.
 - **GIF** from a source you choose: GIPHY, Tenor, Klipy or Imgur (your own free key; a button opens the page to get it), a folder on the phone, or any JSON service you describe, with a content level from G to R.
 - **Emoji** and **classic emoticons** (`:-)`, kaomoji), with skin tones.
@@ -79,7 +80,7 @@ A small model that runs on the phone fixes typos from where your finger landed, 
 
 ### 💾 Backup
 
-One file with everything the app keeps (settings, learned words, dictionaries, clipboard); restore it on another phone or after reinstalling with another signature.
+One file with everything the app keeps (settings, learned words, dictionaries, clipboard), closed with a password if you want; restore it on another phone or after reinstalling with another signature.
 
 ### 🌍 Languages
 
@@ -107,6 +108,7 @@ No analytics, ads or trackers. The full list is in [PRIVACY.md](PRIVACY.md).
 | `INTERNET` | Only for GIFs and translation, from the service you chose, when you ask; and the update check, which asks this keyboard's own repository on GitHub every 12 hours (can be switched off) |
 | `REQUEST_INSTALL_PACKAGES` | Only to open the installer on a new version you chose to download in *Settings → Updates* |
 | `RECEIVE_BOOT_COMPLETED` | Keeps the 12-hour update check after a restart |
+| `READ_CONTACTS` | Optional: names from your contacts after an @; asked only when you turn that on, and nothing leaves the phone |
 | `VIBRATE` | Key vibration |
 
 Backups and device transfer are disabled for the app's data. The colour service is off until you turn it on in the accessibility settings, reads no text and sends nothing.
@@ -121,6 +123,7 @@ Backups and device transfer are disabled for the app's data. The colour service 
 | --- | --- | --- |
 | Open source | [MetroWin Keyboard](https://github.com/developerkenshi-coder/MetroWin-Keyboard) | this keyboard |
 | Open source | [MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher) | the Windows Phone style launcher |
+| Open source | [MetroGram](https://github.com/developerkenshi-coder/MetroGram-Project) | an unofficial Telegram client in the style of Windows Phone |
 | Not open source | [SpesaTracker](https://play.google.com/store/apps/details?id=com.spesatracker.app) | on Google Play |
 
 ## Build from source
@@ -137,7 +140,11 @@ cd MetroWin-Keyboard
 
 ## Contributing
 
-Bug reports and ideas are welcome in the issue tracker, in English or Italian. See [CONTRIBUTING.md](CONTRIBUTING.md), which includes the checklist for adding a feature (and its tutorial page). Security issues: [SECURITY.md](SECURITY.md).
+**Something wrong?** In the app, *About → Bug ticket report* prepares a mail to the author with your description and the log of the app attached; you read it and send it. Bug reports and ideas are also welcome in the issue tracker, in English or Italian. See [CONTRIBUTING.md](CONTRIBUTING.md), which includes the checklist for adding a feature (and its tutorial page). Security issues: [SECURITY.md](SECURITY.md).
+
+## Support the project
+
+MetroWin Keyboard is free and always will be. If you feel like it, you can buy a few treats for Maty, the author's cat, at [ko-fi.com/kenshi1299](https://ko-fi.com/kenshi1299) (also in the app, under *About → Tip*).
 
 ## License and credits
 

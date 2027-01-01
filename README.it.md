@@ -15,7 +15,7 @@
 
 <p align="center"><a href="README.md">English</a> · <b>Italiano</b></p>
 
-<p align="center"><a href="#installazione">Installazione</a> · <a href="#funzioni">Funzioni</a> · <a href="#privacy-e-permessi">Privacy</a> · <a href="#metrowin-launcher-e-altri-progetti">Launcher</a> · <a href="#compilare">Compilare</a> · <a href="#contribuire">Contribuire</a></p>
+<p align="center"><a href="#installazione">Installazione</a> · <a href="#funzioni">Funzioni</a> · <a href="#privacy-e-permessi">Privacy</a> · <a href="#metrowin-launcher-e-altri-progetti">Launcher</a> · <a href="#compilare">Compilare</a> · <a href="#contribuire">Contribuire</a> · <a href="#sostieni-il-progetto">Sostieni</a></p>
 
 <p align="center">Software libero. Nessuna pubblicità, nessuna analisi, nessun tracker: ciò che scrivi resta sul tuo telefono.</p>
 
@@ -58,12 +58,13 @@ Android 8.0 (API 26) o successivo.
 - **Simboli come Gboard**: tre pagine (numeri e segni comuni; matematica, valute e segni; virgolette, frazioni e il resto), con la valuta della tua lingua al posto del dollaro (€, £, zł, Kč, kr, lei, ₺, ₽, ₴, ₪). Tenendo premuto il tasto dei simboli si aprono le emoji, e il tasto emoji si può togliere per allungare la barra spaziatrice.
 - Anteprima a colori del tasto che premi, come su Windows Phone.
 - Correzione che **Backspace annulla** e da cui impara (intelligente: pesa dove è caduto il dito, le parole intorno e ciò che hai annullato; propone lo spazio mancante), accenti, completamento, previsione della parola successiva e della frase, parole offensive bloccate (più la tua lista).
-- Impara da te, **solo sul telefono**; mai nei campi password; esportabile e cancellabile.
+- Impara da te, **solo sul telefono**; mai nei campi password; esportabile e cancellabile, anche solo oggi o gli ultimi 7 giorni.
+- **Privata nelle app di banche e pagamenti**: le riconosce dal nome e lì non impara e non conserva nulla (si può disattivare).
 
 ### 🧰 Strumenti
 
 A un tocco dalla barra. **SpaceTask**: tieni premuta la barra spaziatrice e gli strumenti salgono con un'animazione; scorri su uno senza staccare il dito e rilascia. (Con SpaceTask spento, i tre puntini aprono la cassetta degli strumenti.) Il **tasto rapido** porta dritto agli appunti (o a qualsiasi strumento scelto), con un puntino quando hai copiato qualcosa.
-- **Appunti** con limite a scelta, elementi fissati e **immagini**.
+- **Appunti** con limite a scelta, elementi fissati e **immagini**; insieme alle parole apprese, si può bloccare con lo sblocco del telefono.
 - **Traduci** il campo, o ciò che hai appena copiato (utile per i messaggi ricevuti), tra 40 lingue. Di default Google; si possono scegliere Google Cloud, DeepL, LibreTranslate o MyMemory.
 - **GIF** da una fonte a scelta: GIPHY, Tenor, Klipy o Imgur (con una tua chiave gratuita; un pulsante apre la pagina dove prenderla), una cartella del telefono o un servizio JSON che descrivi tu, con un livello dei contenuti da G a R.
 - **Emoji** ed **emoticon classiche** (`:-)`, kaomoji), con i toni della pelle.
@@ -79,7 +80,7 @@ Un piccolo modello che gira sul telefono corregge i refusi da dove è caduto il 
 
 ### 💾 Backup
 
-Un solo file con tutto ciò che l'app conserva (impostazioni, parole apprese, dizionari, appunti); ripristinalo su un altro telefono o dopo aver reinstallato con un'altra firma.
+Un solo file con tutto ciò che l'app conserva (impostazioni, parole apprese, dizionari, appunti), chiuso con una password se vuoi; ripristinalo su un altro telefono o dopo aver reinstallato con un'altra firma.
 
 ### 🌍 Lingue
 
@@ -107,6 +108,7 @@ Nessuna analisi, pubblicità o tracker. L'elenco completo è in [PRIVACY.md](PRI
 | `INTERNET` | Solo per GIF e traduzione, dal servizio scelto, quando lo chiedi; e per il controllo degli aggiornamenti, che interroga il repository di questa tastiera su GitHub ogni 12 ore (si può disattivare) |
 | `REQUEST_INSTALL_PACKAGES` | Solo per aprire l'installer su una nuova versione che hai scelto di scaricare in *Impostazioni → Aggiornamenti* |
 | `RECEIVE_BOOT_COMPLETED` | Mantiene il controllo ogni 12 ore dopo un riavvio |
+| `READ_CONTACTS` | Facoltativo: i nomi dei tuoi contatti dopo una @; richiesto solo quando attivi la funzione, e nulla lascia il telefono |
 | `VIBRATE` | Vibrazione dei tasti |
 
 Backup e trasferimento tra dispositivi sono disattivati per i dati dell'app. Il servizio colore è spento finché non lo attivi nelle impostazioni di accessibilità, non legge testo e non invia nulla.
@@ -119,6 +121,7 @@ Backup e trasferimento tra dispositivi sono disattivati per i dati dell'app. Il 
 | --- | --- | --- |
 | Open source | [MetroWin Keyboard](https://github.com/developerkenshi-coder/MetroWin-Keyboard) | questa tastiera |
 | Open source | [MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher) | il launcher in stile Windows Phone |
+| Open source | [MetroGram](https://github.com/developerkenshi-coder/MetroGram-Project) | un client Telegram non ufficiale in stile Windows Phone |
 | Non open source | [SpesaTracker](https://play.google.com/store/apps/details?id=com.spesatracker.app) | su Google Play |
 
 ## Compilare
@@ -133,7 +136,11 @@ JDK 17 o successivo e Android SDK (piattaforma 35).
 
 ## Contribuire
 
-Segnalazioni e idee sono benvenute nell'issue tracker, in italiano o inglese. Vedi [CONTRIBUTING.md](CONTRIBUTING.md), con la lista di controllo per aggiungere una funzione (e la sua pagina del tutorial).
+**Qualcosa non va?** Nell'app, *Info → Segnalazione bug* prepara una mail all'autore con la tua descrizione e il log dell'app allegato; la rileggi e la invii tu. Segnalazioni e idee sono benvenute anche nell'issue tracker, in italiano o inglese. Vedi [CONTRIBUTING.md](CONTRIBUTING.md), con la lista di controllo per aggiungere una funzione (e la sua pagina del tutorial).
+
+## Sostieni il progetto
+
+MetroWin Keyboard è gratis e lo sarà sempre. Se ti va, puoi comprare qualche croccantino a Maty, la gatta dell'autore, su [ko-fi.com/kenshi1299](https://ko-fi.com/kenshi1299) (anche nell'app, in *Info → Mancia*).
 
 ## Licenza
 
