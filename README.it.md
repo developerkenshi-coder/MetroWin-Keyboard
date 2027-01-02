@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases/latest"><img alt="Scarica APK" src="https://img.shields.io/badge/%E2%AC%87-Scarica%20APK-1ba1e2?style=for-the-badge"></a>
+  <a href="https://ko-fi.com/kenshi1299"><img alt="Sostieni su Ko-fi" src="https://img.shields.io/badge/Sostieni_su_Ko--fi-1ba1e2?style=for-the-badge&logo=kofi&logoColor=white"></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <b>Italiano</b></p>
